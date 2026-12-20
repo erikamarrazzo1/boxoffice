@@ -12,6 +12,7 @@ Event-driven cinema seat reservation with simulated payments.
 🟥 **Redis** 8 \
 🛫 **Flyway** \
 🧪 **Testcontainers** \
+📖 **Swagger UI** (springdoc) \
 🐳 **Docker Compose**
 
 ## Why it exists
@@ -61,6 +62,13 @@ git clone https://github.com/erikamarrazzo1/boxoffice.git
 cd boxoffice
 docker compose up -d --build --wait
 ```
+
+You can try the APIs from the browser with Swagger UI:
+
+- bookings and screenings: http://localhost:8080/swagger-ui/index.html
+- notifications: http://localhost:8082/swagger-ui/index.html
+
+Or from the terminal:
 
 **1. Create a screening** and copy its `id` from the response:
 
