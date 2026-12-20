@@ -1,0 +1,25 @@
+package io.github.erikamarrazzo1.boxoffice.booking.adapter.in.web;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import io.github.erikamarrazzo1.boxoffice.booking.application.NotFoundException;
+import io.github.erikamarrazzo1.boxoffice.booking.domain.ScreeningAlreadyStartedException;
+import io.github.erikamarrazzo1.boxoffice.booking.domain.SeatUnavailableException;
+
+@RestControllerAdvice
+class ApiExceptionHandler {
+
+    @ExceptionHandler
+    ProblemDetail notFound(NotFoundException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler({ SeatUnavailableException.class, ScreeningAlreadyStartedException.class })
+    ProblemDetail conflict(RuntimeException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+}

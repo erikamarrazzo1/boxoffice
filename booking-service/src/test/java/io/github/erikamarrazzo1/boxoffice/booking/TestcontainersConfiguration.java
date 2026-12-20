@@ -3,6 +3,7 @@ package io.github.erikamarrazzo1.boxoffice.booking;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
@@ -19,6 +20,12 @@ class TestcontainersConfiguration {
     @ServiceConnection
     KafkaContainer kafka() {
         return new KafkaContainer("apache/kafka-native:4.1.0");
+    }
+
+    @Bean
+    @ServiceConnection(name = "redis")
+    GenericContainer<?> redis() {
+        return new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
     }
 
 }
