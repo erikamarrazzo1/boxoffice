@@ -1,0 +1,10 @@
+*
+!.mvn
+!mvnw
+!pom.xml
+!shared-events
+!booking-service
+!payments-service
+!notifications-service
+!fake-payment-provider
+**/target
