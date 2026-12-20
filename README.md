@@ -2,8 +2,6 @@
 
 Event-driven cinema seat reservation with simulated payments, built with Java 17, Spring Boot 4, Kafka, PostgreSQL and Redis.
 
-[![CI](https://github.com/erikamarrazzo1/boxoffice/actions/workflows/ci.yml/badge.svg)](https://github.com/erikamarrazzo1/boxoffice/actions/workflows/ci.yml)
-
 ## Why it exists
 
 Booking a seat looks simple until two people want the same one, the payment provider goes silent, or the confirmation arrives twice, or after the seat has gone to someone else. This project is a small system that handles those cases correctly:
@@ -139,8 +137,6 @@ This needs JDK 17 or later and a running Docker. Integration tests use Testconta
 - a webhook that arrives before the response to the payment request;
 - a success that arrives after expiry, when the seat already has a new owner;
 - a refund that is retried until the provider accepts it.
-
-GitHub Actions runs the full suite on every push to `main` and on pull requests.
 
 ## Design decisions and trade-offs
 
