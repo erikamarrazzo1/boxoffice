@@ -21,6 +21,7 @@ import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
 import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
+import io.github.erikamarrazzo1.boxoffice.events.RefundRequested;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -59,7 +60,7 @@ class NotificationFlowTests {
     }
 
     @Test
-    void cancelledAndExpiredBookingsAreNotified() {
+    void cancelledExpiredAndRefundedBookingsAreNotified() {
         Instant startsAt = Instant.parse("2030-01-01T20:30:00Z");
         BookingCancelled cancelled = new BookingCancelled(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
                 "ada@example.com", "Metropolis", startsAt);
@@ -67,13 +68,16 @@ class NotificationFlowTests {
                 "bob@example.com", "Metropolis", startsAt);
 
         send("BookingCancelled", json.writeValueAsString(cancelled), cancelled.bookingId());
+        RefundRequested refund = new RefundRequested(UUID.randomUUID(), Instant.now(), expired.bookingId(),
+                UUID.randomUUID(), "bob@example.com", "Metropolis", startsAt);
         send("BookingExpired", json.writeValueAsString(expired), expired.bookingId());
+        send("RefundRequested", json.writeValueAsString(refund), refund.bookingId());
 
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
             assertThat(notifications.findByBooking(cancelled.bookingId())).extracting(Notification::subject)
                     .containsExactly("Your booking for Metropolis was cancelled");
             assertThat(notifications.findByBooking(expired.bookingId())).extracting(Notification::subject)
-                    .containsExactly("Your booking for Metropolis has expired");
+                    .containsExactly("Your booking for Metropolis has expired", "Your payment for Metropolis will be refunded");
         });
     }
 

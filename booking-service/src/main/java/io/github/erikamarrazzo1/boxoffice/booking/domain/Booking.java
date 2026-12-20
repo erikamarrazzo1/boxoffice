@@ -38,29 +38,26 @@ public final class Booking {
     }
 
     public boolean confirm() {
-        if (status == BookingStatus.CONFIRMED) {
-            return false;
-        }
-        if (status != BookingStatus.PENDING) {
-            throw new IllegalStateException("Cannot confirm booking %s in status %s".formatted(id, status));
-        }
-        status = BookingStatus.CONFIRMED;
-        return true;
+        return leavePendingFor(BookingStatus.CONFIRMED);
     }
 
     public boolean cancel() {
-        return close(BookingStatus.CANCELLED);
+        return leavePendingFor(BookingStatus.CANCELLED);
     }
 
     public boolean expire() {
-        return close(BookingStatus.EXPIRED);
+        return leavePendingFor(BookingStatus.EXPIRED);
     }
 
-    private boolean close(BookingStatus closedStatus) {
+    public boolean isClosed() {
+        return status == BookingStatus.CANCELLED || status == BookingStatus.EXPIRED;
+    }
+
+    private boolean leavePendingFor(BookingStatus newStatus) {
         if (status != BookingStatus.PENDING) {
             return false;
         }
-        status = closedStatus;
+        status = newStatus;
         return true;
     }
 

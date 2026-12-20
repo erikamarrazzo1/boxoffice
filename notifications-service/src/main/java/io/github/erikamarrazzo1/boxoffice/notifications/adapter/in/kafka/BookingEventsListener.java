@@ -13,6 +13,7 @@ import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
 import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
+import io.github.erikamarrazzo1.boxoffice.events.RefundRequested;
 
 @Component
 class BookingEventsListener {
@@ -33,6 +34,7 @@ class BookingEventsListener {
             case "BookingConfirmed" -> notifications.bookingConfirmed(json.readValue(payload, BookingConfirmed.class));
             case "BookingCancelled" -> notifications.bookingCancelled(json.readValue(payload, BookingCancelled.class));
             case "BookingExpired" -> notifications.bookingExpired(json.readValue(payload, BookingExpired.class));
+            case "RefundRequested" -> notifications.refundRequested(json.readValue(payload, RefundRequested.class));
             default -> log.debug("Ignoring {}", eventType);
         }
     }

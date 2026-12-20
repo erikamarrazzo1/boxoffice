@@ -71,6 +71,34 @@ public class PaymentService {
         }
     }
 
+    @Transactional
+    public void paymentProcessing(UUID webhookEventId, UUID paymentId) {
+        if (processedWebhooks.markProcessed(webhookEventId)) {
+            markRequested(paymentId);
+        }
+    }
+
+    @Transactional
+    public void requestRefund(UUID paymentId) {
+        Payment payment = findForUpdate(paymentId);
+        if (payment.requestRefund(clock.instant())) {
+            payments.update(payment);
+        }
+    }
+
+    @Transactional
+    public void markRefunded(UUID paymentId) {
+        Payment payment = findForUpdate(paymentId);
+        if (payment.markRefunded()) {
+            payments.update(payment);
+        }
+    }
+
+    @Transactional
+    public void checkAgainLater(UUID paymentId) {
+        checkAgainLater(findForUpdate(paymentId));
+    }
+
     private void succeed(Payment payment) {
         if (payment.succeed()) {
             payments.update(payment);

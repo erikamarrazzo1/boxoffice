@@ -125,6 +125,10 @@ services:
       PROVIDER_WEBHOOKURL: http://payments-service:8081/webhooks/payments
       PROVIDER_FAILURERATE: ${FAILURE_RATE:-0}
       PROVIDER_LOSTWEBHOOKRATE: ${LOST_WEBHOOK_RATE:-0}
+      PROVIDER_DUPLICATEWEBHOOKRATE: ${DUPLICATE_WEBHOOK_RATE:-0}
+      PROVIDER_OUTOFORDERWEBHOOKRATE: ${OUT_OF_ORDER_WEBHOOK_RATE:-0}
+      PROVIDER_SLOWPAYMENTRATE: ${SLOW_PAYMENT_RATE:-0}
+      PROVIDER_SLOWPAYMENTDELAY: ${SLOW_PAYMENT_DELAY:-15m}
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]

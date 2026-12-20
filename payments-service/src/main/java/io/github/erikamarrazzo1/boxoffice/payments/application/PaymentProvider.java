@@ -10,4 +10,6 @@ public interface PaymentProvider {
 
     ProviderStatus findStatus(UUID paymentId);
 
+    void refund(UUID paymentId);
+
 }

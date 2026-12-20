@@ -40,7 +40,9 @@ import io.github.erikamarrazzo1.boxoffice.payments.application.PaymentRepository
 import io.github.erikamarrazzo1.boxoffice.payments.domain.Payment;
 import io.github.erikamarrazzo1.boxoffice.payments.domain.PaymentStatus;
 import io.github.erikamarrazzo1.boxoffice.events.BookingCreated;
+import io.github.erikamarrazzo1.boxoffice.events.IntegrationEvent;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
+import io.github.erikamarrazzo1.boxoffice.events.RefundRequested;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -183,6 +185,38 @@ class PaymentFlowTests {
         awaitEvents("PaymentRequested", "PaymentFailed");
     }
 
+    @Test
+    void webhooksDeliveredOutOfOrderDoNotUndoTheOutcome() {
+        send(bookingCreated());
+        awaitEvents("PaymentRequested");
+
+        assertThat(succeeded(UUID.randomUUID(), payment().id())).hasStatus(204);
+        assertThat(webhook(UUID.randomUUID(), "payment.processing", payment().id())).hasStatus(204);
+        assertThat(webhook(UUID.randomUUID(), "payment.failed", payment().id())).hasStatus(204);
+
+        awaitEvents("PaymentRequested", "PaymentSucceeded");
+        assertThat(payment().status()).isEqualTo(PaymentStatus.SUCCEEDED);
+    }
+
+    @Test
+    void aRefundIsRetriedUntilTheProviderAcceptsItAndIsNotRepeated() {
+        send(bookingCreated());
+        awaitEvents("PaymentRequested");
+        assertThat(succeeded(UUID.randomUUID(), payment().id())).hasStatus(204);
+        provider.failuresLeft.set(2);
+        RefundRequested refund = new RefundRequested(UUID.randomUUID(), Instant.now(), bookingId, payment().id(),
+                "ada@example.com", "Metropolis", Instant.now());
+
+        send(refund);
+        await().atMost(TIMEOUT).until(() -> payment().status() == PaymentStatus.REFUNDED);
+        send(refund);
+        assertThat(succeeded(UUID.randomUUID(), payment().id())).hasStatus(204);
+
+        await().during(Duration.ofSeconds(1)).atMost(TIMEOUT).until(() -> provider.refundAttempts.get() == 3);
+        assertThat(payment().status()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(recorder.types(bookingId)).containsExactly("PaymentRequested", "PaymentSucceeded");
+    }
+
     private void makeCheckDue() {
         jdbc.sql("update payments set next_check_at = now() where booking_id = :id").param("id", bookingId).update();
     }
@@ -210,9 +244,9 @@ class PaymentFlowTests {
                 """.formatted(eventId, type, paymentId)).exchange();
     }
 
-    private void send(BookingCreated event) {
+    private void send(IntegrationEvent event) {
         var message = new ProducerRecord<>(Messaging.BOOKING_EVENTS_TOPIC, bookingId.toString(), json.writeValueAsString(event));
-        message.headers().add(Messaging.EVENT_TYPE_HEADER, "BookingCreated".getBytes(StandardCharsets.UTF_8));
+        message.headers().add(Messaging.EVENT_TYPE_HEADER, event.getClass().getSimpleName().getBytes(StandardCharsets.UTF_8));
         kafka.send(message).join();
     }
 
@@ -221,6 +255,7 @@ class PaymentFlowTests {
         final HttpServer server;
         final List<String> idempotencyKeys = new CopyOnWriteArrayList<>();
         final AtomicInteger failuresLeft = new AtomicInteger();
+        final AtomicInteger refundAttempts = new AtomicInteger();
         final Queue<String> statuses = new ConcurrentLinkedQueue<>();
         volatile Runnable beforeResponse = () -> { };
 
@@ -243,6 +278,13 @@ class PaymentFlowTests {
                     beforeResponse.run();
                 }
                 exchange.sendResponseHeaders(fail ? 503 : 202, -1);
+                exchange.close();
+            });
+            server.createContext("/api/refunds", exchange -> {
+                refundAttempts.incrementAndGet();
+                exchange.getRequestBody().readAllBytes();
+                boolean fail = failuresLeft.getAndUpdate(left -> Math.max(0, left - 1)) > 0;
+                exchange.sendResponseHeaders(fail ? 503 : 200, -1);
                 exchange.close();
             });
             server.start();
@@ -271,6 +313,7 @@ class PaymentFlowTests {
             idempotencyKeys.clear();
             failuresLeft.set(0);
             statuses.clear();
+            refundAttempts.set(0);
             beforeResponse = () -> { };
         }
 

@@ -48,6 +48,7 @@ import io.github.erikamarrazzo1.boxoffice.events.IntegrationEvent;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
 import io.github.erikamarrazzo1.boxoffice.events.PaymentFailed;
 import io.github.erikamarrazzo1.boxoffice.events.PaymentSucceeded;
+import io.github.erikamarrazzo1.boxoffice.events.RefundRequested;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -182,6 +183,27 @@ class BookingFlowTests {
         assertThat(bookings.get(booking.id()).status()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(bookings.get(notYetExpired.id()).status()).isEqualTo(BookingStatus.PENDING);
         assertThat(book(seatId)).hasStatus(201);
+    }
+
+    @Test
+    void aPaymentArrivingAfterExpiryIsRefundedOnceAndNeverConfirmsTheBooking() {
+        Booking expired = bookings.create(seatId, "ada@example.com");
+        bookings.expire(expired.id());
+        Booking newOwner = bookings.create(seatId, "bob@example.com");
+        PaymentSucceeded latePayment = new PaymentSucceeded(UUID.randomUUID(), Instant.now(), expired.id(), UUID.randomUUID());
+
+        for (int i = 0; i < 5; i++) {
+            send(latePayment);
+        }
+
+        await().during(Duration.ofSeconds(2)).atMost(TIMEOUT)
+                .until(() -> recorder.count(expired.id(), RefundRequested.class) == 1);
+        assertThat(recorder.first(expired.id(), RefundRequested.class, json).paymentId()).isEqualTo(latePayment.paymentId());
+        assertThat(recorder.count(expired.id(), BookingConfirmed.class)).isZero();
+        assertThat(bookings.get(expired.id()).status()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(bookings.get(newOwner.id()).status()).isEqualTo(BookingStatus.PENDING);
+        assertThat(jdbc.sql("select booking_status from late_payments where payment_id = :id")
+                .param("id", latePayment.paymentId()).query(String.class).list()).containsExactly("EXPIRED");
     }
 
     @Test

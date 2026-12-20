@@ -40,6 +40,14 @@ class PaymentController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @PostMapping("/api/refunds")
+    PaymentResponse refund(@Valid @RequestBody RefundRequest request) {
+        return PaymentResponse.of(simulator.refund(request.reference()));
+    }
+
+    record RefundRequest(@NotBlank String reference) {
+    }
+
     record PaymentRequest(@NotBlank String reference, @NotNull @Positive BigDecimal amount, @NotBlank String currency) {
     }
 

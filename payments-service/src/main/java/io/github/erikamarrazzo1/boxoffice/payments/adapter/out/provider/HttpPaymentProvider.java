@@ -45,6 +45,18 @@ class HttpPaymentProvider implements PaymentProvider {
         }
     }
 
+    @Override
+    public void refund(UUID paymentId) {
+        http.post().uri("/api/refunds")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new RefundRequest(paymentId))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    record RefundRequest(UUID reference) {
+    }
+
     record PaymentStatusResponse(ProviderStatus status) {
     }
 

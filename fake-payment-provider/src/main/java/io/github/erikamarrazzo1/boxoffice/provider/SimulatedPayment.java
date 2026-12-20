@@ -5,7 +5,7 @@ import java.util.UUID;
 record SimulatedPayment(UUID id, String reference, Status status) {
 
     enum Status {
-        PENDING, SUCCEEDED, FAILED
+        PENDING, SUCCEEDED, FAILED, REFUNDED
     }
 
     SimulatedPayment with(Status newStatus) {

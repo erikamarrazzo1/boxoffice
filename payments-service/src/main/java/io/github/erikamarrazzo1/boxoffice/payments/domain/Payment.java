@@ -39,7 +39,7 @@ public final class Payment {
     }
 
     public boolean succeed() {
-        if (status == PaymentStatus.SUCCEEDED) {
+        if (status != PaymentStatus.FAILED && !isAwaitingOutcome()) {
             return false;
         }
         status = PaymentStatus.SUCCEEDED;
@@ -48,12 +48,37 @@ public final class Payment {
     }
 
     public boolean fail() {
-        if (status == PaymentStatus.SUCCEEDED || status == PaymentStatus.FAILED) {
+        if (!isAwaitingOutcome()) {
             return false;
         }
         status = PaymentStatus.FAILED;
         nextCheckAt = null;
         return true;
+    }
+
+    public boolean requestRefund(Instant now) {
+        if (status == PaymentStatus.REFUND_PENDING || status == PaymentStatus.REFUNDED) {
+            return false;
+        }
+        if (status != PaymentStatus.SUCCEEDED) {
+            throw new IllegalStateException("Cannot refund payment %s in status %s".formatted(id, status));
+        }
+        status = PaymentStatus.REFUND_PENDING;
+        nextCheckAt = now;
+        return true;
+    }
+
+    public boolean markRefunded() {
+        if (status != PaymentStatus.REFUND_PENDING) {
+            return false;
+        }
+        status = PaymentStatus.REFUNDED;
+        nextCheckAt = null;
+        return true;
+    }
+
+    private boolean isAwaitingOutcome() {
+        return status == PaymentStatus.PENDING || status == PaymentStatus.REQUESTED;
     }
 
     public boolean checkAgainAt(Instant instant) {

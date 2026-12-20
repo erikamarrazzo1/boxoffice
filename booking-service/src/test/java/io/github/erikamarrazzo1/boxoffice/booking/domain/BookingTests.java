@@ -12,7 +12,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class BookingTests {
 
@@ -49,7 +48,8 @@ class BookingTests {
         Booking booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), "ada@example.com", PRICE, NOW,
                 NOW.plus(HOLD), status);
 
-        assertThatIllegalStateException().isThrownBy(booking::confirm);
+        assertThat(booking.confirm()).isFalse();
+        assertThat(booking.isClosed()).isTrue();
         assertThat(booking.status()).isEqualTo(status);
     }
 

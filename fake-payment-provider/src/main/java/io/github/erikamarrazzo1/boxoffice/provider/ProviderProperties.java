@@ -13,5 +13,9 @@ record ProviderProperties(
         @DefaultValue("2s") Duration retryDelay,
         @DefaultValue("5") int maxAttempts,
         @DefaultValue("0") double failureRate,
-        @DefaultValue("0") double lostWebhookRate) {
+        @DefaultValue("0") double lostWebhookRate,
+        @DefaultValue("0") double duplicateWebhookRate,
+        @DefaultValue("0") double outOfOrderWebhookRate,
+        @DefaultValue("0") double slowPaymentRate,
+        @DefaultValue("15m") Duration slowPaymentDelay) {
 }

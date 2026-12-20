@@ -15,6 +15,7 @@ import io.github.erikamarrazzo1.boxoffice.notifications.domain.Notification;
 import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
 import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
+import io.github.erikamarrazzo1.boxoffice.events.RefundRequested;
 
 @Service
 public class NotificationService {
@@ -51,6 +52,14 @@ public class NotificationService {
         send(new Notification(event.eventId(), event.bookingId(), event.customerEmail(),
                 "Your booking for %s has expired".formatted(event.movie()),
                 "We did not receive the payment for %s on %s in time and your seat has been released.".formatted(
+                        event.movie(), START_TIME.format(event.startsAt())),
+                clock.instant()));
+    }
+
+    public void refundRequested(RefundRequested event) {
+        send(new Notification(event.eventId(), event.bookingId(), event.customerEmail(),
+                "Your payment for %s will be refunded".formatted(event.movie()),
+                "Your payment for %s on %s arrived after the booking was closed. We will refund it in full.".formatted(
                         event.movie(), START_TIME.format(event.startsAt())),
                 clock.instant()));
     }

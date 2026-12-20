@@ -68,7 +68,7 @@ class PaymentSimulationTests {
     }
 
     @Test
-    void repeatedRequestsCreateOnePaymentAndOneWebhook() {
+    void repeatedRequestsCreateOnePayment() {
         String reference = UUID.randomUUID().toString();
 
         MvcTestResult first = pay(reference);
@@ -77,8 +77,8 @@ class PaymentSimulationTests {
         assertThat(first).hasStatus(202);
         assertThat(second).hasStatus(202);
         assertThat(paymentId(first)).isEqualTo(paymentId(second));
-        awaitDeliveries(1);
-        Webhook webhook = json.readValue(deliveries.get(0), Webhook.class);
+        awaitDeliveries(2);
+        Webhook webhook = json.readValue(deliveries.get(1), Webhook.class);
         assertThat(webhook.type()).isEqualTo("payment.succeeded");
         assertThat(webhook.reference()).isEqualTo(reference);
     }
@@ -89,8 +89,8 @@ class PaymentSimulationTests {
 
         pay(UUID.randomUUID().toString());
 
-        awaitDeliveries(2);
-        assertThat(deliveries.get(0)).isEqualTo(deliveries.get(1));
+        awaitDeliveries(3);
+        assertThat(deliveries).filteredOn(deliveries.get(0)::equals).hasSize(2);
     }
 
     @Test
@@ -99,7 +99,7 @@ class PaymentSimulationTests {
 
         pay(UUID.randomUUID().toString());
 
-        awaitDeliveries(3);
+        awaitDeliveries(6);
     }
 
     private static void awaitDeliveries(int count) {

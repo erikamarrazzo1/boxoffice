@@ -19,6 +19,7 @@ import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
 import io.github.erikamarrazzo1.boxoffice.events.BookingCreated;
 import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
 import io.github.erikamarrazzo1.boxoffice.events.IntegrationEvent;
+import io.github.erikamarrazzo1.boxoffice.events.RefundRequested;
 
 @Service
 public class BookingService {
@@ -27,16 +28,19 @@ public class BookingService {
 
     private final BookingRepository bookings;
     private final ScreeningRepository screenings;
+    private final LatePayments latePayments;
     private final SeatHolds holds;
     private final EventPublisher events;
     private final TransactionTemplate transaction;
     private final BookingProperties properties;
     private final Clock clock;
 
-    public BookingService(BookingRepository bookings, ScreeningRepository screenings, SeatHolds holds,
-            EventPublisher events, TransactionTemplate transaction, BookingProperties properties, Clock clock) {
+    public BookingService(BookingRepository bookings, ScreeningRepository screenings, LatePayments latePayments,
+            SeatHolds holds, EventPublisher events, TransactionTemplate transaction, BookingProperties properties,
+            Clock clock) {
         this.bookings = bookings;
         this.screenings = screenings;
+        this.latePayments = latePayments;
         this.holds = holds;
         this.events = events;
         this.transaction = transaction;
@@ -66,11 +70,14 @@ public class BookingService {
     }
 
     @Transactional
-    public void confirm(UUID bookingId) {
-        change(bookingId, Booking::confirm, this::confirmed);
+    public void paymentSucceeded(UUID bookingId, UUID paymentId) {
+        Booking booking = change(bookingId, Booking::confirm, this::confirmed);
+        if (booking.isClosed() && latePayments.recordIfAbsent(paymentId, booking, clock.instant())) {
+            events.publish(refundRequested(booking, paymentId));
+        }
     }
 
-    public void cancel(UUID bookingId) {
+    public void paymentFailed(UUID bookingId) {
         closeAndRelease(bookingId, Booking::cancel, this::cancelled);
     }
 
@@ -126,6 +133,12 @@ public class BookingService {
         Screening screening = findScreening(findSeat(booking.seatId()));
         return new BookingCancelled(UUID.randomUUID(), clock.instant(), booking.id(), booking.customerEmail(),
                 screening.movie(), screening.startsAt());
+    }
+
+    private RefundRequested refundRequested(Booking booking, UUID paymentId) {
+        Screening screening = findScreening(findSeat(booking.seatId()));
+        return new RefundRequested(UUID.randomUUID(), clock.instant(), booking.id(), paymentId,
+                booking.customerEmail(), screening.movie(), screening.startsAt());
     }
 
     private BookingExpired expired(Booking booking) {

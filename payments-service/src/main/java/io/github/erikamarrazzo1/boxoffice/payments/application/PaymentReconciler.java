@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import io.github.erikamarrazzo1.boxoffice.payments.domain.Payment;
+import io.github.erikamarrazzo1.boxoffice.payments.domain.PaymentStatus;
 
 @Service
 public class PaymentReconciler {
@@ -31,16 +32,18 @@ public class PaymentReconciler {
     }
 
     private void reconcile(Payment payment) {
-        service.applyProviderStatus(payment.id(), findStatus(payment));
-    }
-
-    private ProviderStatus findStatus(Payment payment) {
         try {
-            return provider.findStatus(payment.id());
+            if (payment.status() == PaymentStatus.REFUND_PENDING) {
+                provider.refund(payment.id());
+                service.markRefunded(payment.id());
+            }
+            else {
+                service.applyProviderStatus(payment.id(), provider.findStatus(payment.id()));
+            }
         }
         catch (RuntimeException ex) {
-            log.warn("Cannot check payment {}: {}", payment.id(), ex.getMessage());
-            return ProviderStatus.PENDING;
+            log.warn("Cannot reconcile {} payment {}: {}", payment.status(), payment.id(), ex.getMessage());
+            service.checkAgainLater(payment.id());
         }
     }
 

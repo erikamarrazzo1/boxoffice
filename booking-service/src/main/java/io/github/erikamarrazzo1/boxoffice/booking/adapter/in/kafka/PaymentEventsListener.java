@@ -29,8 +29,11 @@ class PaymentEventsListener {
     @KafkaListener(topics = Messaging.PAYMENT_EVENTS_TOPIC)
     void on(@Payload String payload, @Header(Messaging.EVENT_TYPE_HEADER) String eventType) {
         switch (eventType) {
-            case "PaymentSucceeded" -> bookings.confirm(json.readValue(payload, PaymentSucceeded.class).bookingId());
-            case "PaymentFailed" -> bookings.cancel(json.readValue(payload, PaymentFailed.class).bookingId());
+            case "PaymentSucceeded" -> {
+                PaymentSucceeded event = json.readValue(payload, PaymentSucceeded.class);
+                bookings.paymentSucceeded(event.bookingId(), event.paymentId());
+            }
+            case "PaymentFailed" -> bookings.paymentFailed(json.readValue(payload, PaymentFailed.class).bookingId());
             default -> log.debug("Ignoring {}", eventType);
         }
     }
