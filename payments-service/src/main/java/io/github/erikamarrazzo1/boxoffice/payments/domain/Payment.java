@@ -13,7 +13,6 @@ public final class Payment {
     private final Instant createdAt;
     private PaymentStatus status;
 
-    /** Rebuilds a stored payment. Use {@link #create} for a new one. */
     public Payment(UUID id, UUID bookingId, BigDecimal amount, String currency, Instant createdAt, PaymentStatus status) {
         this.id = id;
         this.bookingId = bookingId;
@@ -27,13 +26,8 @@ public final class Payment {
         return new Payment(UUID.randomUUID(), bookingId, amount, currency, now, PaymentStatus.PENDING);
     }
 
-    /**
-     * Records that the provider accepted the request.
-     *
-     * @return {@code false} if nothing changed: the webhook can be faster than the response to our request,
-     * and the outcome it brought must not be overwritten
-     */
     public boolean markRequested() {
+        // The webhook can arrive before the response to our request.
         if (status != PaymentStatus.PENDING) {
             return false;
         }
@@ -41,7 +35,6 @@ public final class Payment {
         return true;
     }
 
-    /** @return {@code false} if the payment had already succeeded */
     public boolean succeed() {
         if (status == PaymentStatus.SUCCEEDED) {
             return false;

@@ -33,7 +33,6 @@ class BookingController {
         this.bookings = bookings;
     }
 
-    /** The booking is returned as PENDING: it is confirmed later, when the payment succeeds. */
     @PostMapping
     ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest request) {
         Booking booking = bookings.create(request.seatId(), request.customerEmail());

@@ -7,13 +7,11 @@ CREATE TABLE payments (
     created_at timestamptz    NOT NULL
 );
 
--- Webhooks already handled. The provider may deliver the same event many times.
 CREATE TABLE processed_webhooks (
     event_id     uuid PRIMARY KEY,
     processed_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Transactional outbox: events are written with the state change and relayed to Kafka afterwards.
 CREATE TABLE outbox_events (
     position     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     event_id     uuid         NOT NULL UNIQUE,

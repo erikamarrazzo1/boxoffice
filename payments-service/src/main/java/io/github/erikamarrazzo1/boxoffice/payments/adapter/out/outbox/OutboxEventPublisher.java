@@ -12,7 +12,6 @@ import io.github.erikamarrazzo1.boxoffice.payments.application.EventPublisher;
 import io.github.erikamarrazzo1.boxoffice.events.IntegrationEvent;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
 
-/** Stores events in the caller's transaction; {@link OutboxRelay} sends them to Kafka. */
 @Component
 class OutboxEventPublisher implements EventPublisher {
 

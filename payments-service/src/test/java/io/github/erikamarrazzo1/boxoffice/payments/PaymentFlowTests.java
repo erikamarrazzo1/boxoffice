@@ -167,7 +167,6 @@ class PaymentFlowTests {
         kafka.send(message).join();
     }
 
-    /** A real HTTP server, so that the tests also cover the client. */
     static class ProviderStub {
 
         final HttpServer server;

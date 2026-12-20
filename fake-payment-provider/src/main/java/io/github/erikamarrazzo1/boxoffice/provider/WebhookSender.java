@@ -11,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/** Delivers webhooks in the background, repeating them until the receiver answers with 2xx. */
 @Component
 class WebhookSender {
 

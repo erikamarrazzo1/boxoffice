@@ -1,5 +1,3 @@
-# Shared by all services: docker build --build-arg MODULE=booking-service .
-# The build stage does not depend on MODULE, so Maven runs once for all images.
 FROM eclipse-temurin:17-jdk AS build
 WORKDIR /workspace
 COPY . .

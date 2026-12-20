@@ -23,7 +23,6 @@ class KafkaConfiguration {
         return TopicBuilder.name(Messaging.BOOKING_EVENTS_TOPIC).partitions(PARTITIONS).build();
     }
 
-    /** Also declared here so that this service can start before the one that publishes to it. */
     @Bean
     NewTopic paymentEventsTopic() {
         return TopicBuilder.name(Messaging.PAYMENT_EVENTS_TOPIC).partitions(PARTITIONS).build();
@@ -34,7 +33,6 @@ class KafkaConfiguration {
         return TopicBuilder.name(DEAD_LETTER_TOPIC).partitions(1).build();
     }
 
-    /** Retries with backoff, then sets the message aside: a payment event must never be silently dropped. */
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> kafka) {
         var recoverer = new DeadLetterPublishingRecoverer(kafka,

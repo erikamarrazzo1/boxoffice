@@ -19,7 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 import io.github.erikamarrazzo1.boxoffice.payments.application.PaymentNotFoundException;
 import io.github.erikamarrazzo1.boxoffice.payments.application.PaymentService;
 
-/** Any answer other than 2xx makes the provider deliver the webhook again. */
 @RestController
 class ProviderWebhookController {
 

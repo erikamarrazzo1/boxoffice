@@ -37,10 +37,6 @@ public class BookingService {
         this.clock = clock;
     }
 
-    /**
-     * Books a seat in two steps. The Redis hold turns away most competing requests cheaply; the unique
-     * index in the database is what guarantees that a seat never has two active bookings.
-     */
     public Booking create(UUID seatId, String customerEmail) {
         Seat seat = findSeat(seatId);
         Booking booking = Booking.create(findScreening(seat), seat, customerEmail, clock.instant(),

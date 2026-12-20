@@ -13,10 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
 
-/**
- * Sends stored events to Kafka in order. Delivery is at least once: if the process stops between the
- * send and the commit, the same events are sent again, so consumers must be idempotent.
- */
 @Component
 class OutboxRelay {
 
@@ -48,7 +44,6 @@ class OutboxRelay {
         if (messages.isEmpty()) {
             return;
         }
-        // A failed send throws here and leaves the whole batch unpublished, to be retried.
         CompletableFuture.allOf(messages.stream().map(this::send).toArray(CompletableFuture[]::new)).join();
         jdbc.sql("update outbox_events set published_at = now() where position in (:positions)")
                 .param("positions", messages.stream().map(OutboxMessage::position).toList())

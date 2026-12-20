@@ -1,5 +1,3 @@
--- One database and one owner per service: no service can read another service's tables.
--- Local development credentials only.
 CREATE USER booking WITH PASSWORD 'booking';
 CREATE DATABASE booking OWNER booking;
 REVOKE CONNECT ON DATABASE booking FROM PUBLIC;

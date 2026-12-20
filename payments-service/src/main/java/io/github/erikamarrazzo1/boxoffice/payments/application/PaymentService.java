@@ -33,11 +33,6 @@ public class PaymentService {
         this.clock = clock;
     }
 
-    /**
-     * Requests the payment of a booking. Can be repeated after a failure at any point: the payment is stored
-     * before calling the provider, so every attempt uses the same id. The provider is called outside the
-     * transactions, to avoid holding a database connection during a remote call.
-     */
     public void requestPayment(UUID bookingId, BigDecimal amount, String currency) {
         Payment payment = transaction.execute(status -> findOrCreate(bookingId, amount, currency));
         if (payment.status() != PaymentStatus.PENDING) {

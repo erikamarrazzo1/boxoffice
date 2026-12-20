@@ -7,7 +7,6 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Component;
 
-/** Accepts payments and decides their outcome. Payments are kept in memory and lost on restart. */
 @Component
 class PaymentSimulator {
 
@@ -18,7 +17,6 @@ class PaymentSimulator {
         this.webhooks = webhooks;
     }
 
-    /** Repeating a request with the same idempotency key returns the same payment, without a new charge. */
     UUID accept(String idempotencyKey, String reference) {
         return paymentIds.computeIfAbsent(idempotencyKey, key -> {
             UUID paymentId = UUID.randomUUID();

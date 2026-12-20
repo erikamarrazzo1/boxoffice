@@ -13,7 +13,6 @@ import io.github.erikamarrazzo1.boxoffice.booking.application.SeatHolds;
 @Component
 class RedisSeatHolds implements SeatHolds {
 
-    /** Check and delete must be atomic, or we could delete a hold that another booking has just taken. */
     private static final RedisScript<Long> RELEASE = RedisScript.of("""
             if redis.call('get', KEYS[1]) == ARGV[1] then
                 return redis.call('del', KEYS[1])

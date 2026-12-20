@@ -44,7 +44,6 @@ class BookingEntity {
         this.holdExpiresAt = booking.holdExpiresAt();
     }
 
-    /** The status is the only part of a booking that changes. */
     void updateFrom(Booking booking) {
         this.status = booking.status();
     }

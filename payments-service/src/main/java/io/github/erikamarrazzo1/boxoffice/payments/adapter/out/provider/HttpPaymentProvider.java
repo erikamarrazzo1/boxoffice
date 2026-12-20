@@ -30,7 +30,6 @@ class HttpPaymentProvider implements PaymentProvider {
                 .toBodilessEntity();
     }
 
-    /** {@code reference} is our payment id: the provider sends it back in its webhooks. */
     record PaymentRequest(UUID reference, BigDecimal amount, String currency) {
     }
 

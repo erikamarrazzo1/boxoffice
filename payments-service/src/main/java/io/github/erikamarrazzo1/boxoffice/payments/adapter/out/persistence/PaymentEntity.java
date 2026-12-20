@@ -38,7 +38,6 @@ class PaymentEntity {
         this.createdAt = payment.createdAt();
     }
 
-    /** The status is the only part of a payment that changes. */
     void updateFrom(Payment payment) {
         this.status = payment.status();
     }

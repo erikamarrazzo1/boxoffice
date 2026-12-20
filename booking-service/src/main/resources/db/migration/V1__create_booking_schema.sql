@@ -26,11 +26,8 @@ CREATE TABLE bookings (
     hold_expires_at timestamptz    NOT NULL
 );
 
--- The guarantee against double booking: at most one active booking per seat.
--- Cancelled and expired bookings are kept as history and do not block the seat.
 CREATE UNIQUE INDEX uq_bookings_active_seat ON bookings (seat_id) WHERE status IN ('PENDING', 'CONFIRMED');
 
--- Transactional outbox: events are written with the state change and relayed to Kafka afterwards.
 CREATE TABLE outbox_events (
     position     bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     event_id     uuid         NOT NULL UNIQUE,

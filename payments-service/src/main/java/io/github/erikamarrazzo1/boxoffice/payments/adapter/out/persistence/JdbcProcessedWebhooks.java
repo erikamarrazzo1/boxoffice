@@ -18,7 +18,6 @@ class JdbcProcessedWebhooks implements ProcessedWebhooks {
         this.jdbc = jdbc;
     }
 
-    /** With two simultaneous deliveries, the second insert waits for the first transaction to finish. */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean markProcessed(UUID eventId) {

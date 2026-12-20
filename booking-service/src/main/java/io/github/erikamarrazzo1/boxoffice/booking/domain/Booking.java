@@ -14,7 +14,6 @@ public final class Booking {
     private final Instant holdExpiresAt;
     private BookingStatus status;
 
-    /** Rebuilds a stored booking. Use {@link #create} for a new one. */
     public Booking(UUID id, UUID seatId, String customerEmail, Money price, Instant createdAt,
             Instant holdExpiresAt, BookingStatus status) {
         this.id = id;
@@ -38,11 +37,6 @@ public final class Booking {
                 now.plus(holdDuration), BookingStatus.PENDING);
     }
 
-    /**
-     * Confirms a pending booking.
-     *
-     * @return {@code false} if it was already confirmed, so that a repeated payment event has no effect
-     */
     public boolean confirm() {
         if (status == BookingStatus.CONFIRMED) {
             return false;

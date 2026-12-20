@@ -13,7 +13,6 @@ public interface PaymentRepository {
 
     Optional<Payment> findByBooking(UUID bookingId);
 
-    /** Locks the payment until the end of the transaction, so that concurrent changes are serialized. */
     Optional<Payment> findForUpdate(UUID id);
 
 }
