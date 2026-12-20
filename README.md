@@ -1,6 +1,18 @@
 # boxoffice
 
-Event-driven cinema seat reservation with simulated payments, built with Java 17, Spring Boot 4, Kafka, PostgreSQL and Redis.
+Event-driven cinema seat reservation with simulated payments.
+
+## Technologies
+
+☕ **Java** 17 \
+🍃 **Spring Boot** 4.1.4 \
+🪶 **Maven** 3.9.11 \
+📨 **Kafka** 4.1.0 (KRaft) \
+🐘 **PostgreSQL** 17 \
+🟥 **Redis** 8 \
+🛫 **Flyway** \
+🧪 **Testcontainers** \
+🐳 **Docker Compose**
 
 ## Why it exists
 
@@ -42,33 +54,44 @@ Kafka carries internal events only. The provider is an external system, so it ta
 
 ## Quick start
 
-You need Docker, `curl` and `jq`.
+You only need Docker.
 
 ```bash
+git clone https://github.com/erikamarrazzo1/boxoffice.git
+cd boxoffice
 docker compose up -d --build --wait
 ```
 
-Schedule a screening, book its first seat and look at the result:
+**1. Create a screening** and copy its `id` from the response:
 
 ```bash
-SCREENING=$(curl -s localhost:8080/api/screenings -H 'Content-Type: application/json' -d '{
-  "movie": "Metropolis", "room": "Room 1", "startsAt": "2035-01-01T20:30:00Z",
-  "price": 9.50, "currency": "EUR", "rows": 5, "seatsPerRow": 8
-}' | jq -r .id)
-
-SEAT=$(curl -s localhost:8080/api/screenings/$SCREENING/seats | jq -r '.[0].id')
-
-BOOKING=$(curl -s localhost:8080/api/bookings -H 'Content-Type: application/json' \
-  -d "{\"seatId\": \"$SEAT\", \"customerEmail\": \"ada@example.com\"}" | jq -r .id)
-
-sleep 5
-curl -s localhost:8080/api/bookings/$BOOKING | jq
-curl -s "localhost:8082/api/notifications?bookingId=$BOOKING" | jq
+curl localhost:8080/api/screenings -H 'Content-Type: application/json' \
+  -d '{"movie": "Metropolis", "room": "Room 1", "startsAt": "2035-01-01T20:30:00Z", "price": 9.50, "currency": "EUR", "rows": 2, "seatsPerRow": 3}'
 ```
 
-The booking starts as `PENDING` and becomes `CONFIRMED` within a few seconds. Booking the same seat again returns `409 Conflict`.
+**2. List its seats** and copy the `id` of one of them:
 
-Stop everything with `docker compose down`, or `docker compose down -v` to delete the data too.
+```bash
+curl localhost:8080/api/screenings/<screening-id>/seats
+```
+
+**3. Book the seat** and copy the booking `id`:
+
+```bash
+curl localhost:8080/api/bookings -H 'Content-Type: application/json' \
+  -d '{"seatId": "<seat-id>", "customerEmail": "ada@example.com"}'
+```
+
+**4. Check the booking and its notification.** After a few seconds the status goes from `PENDING` to `CONFIRMED`:
+
+```bash
+curl localhost:8080/api/bookings/<booking-id>
+curl "localhost:8082/api/notifications?bookingId=<booking-id>"
+```
+
+Booking the same seat again returns `409 Conflict`.
+
+To stop everything: `docker compose down` (add `-v` to delete the data too).
 
 ### Make the provider misbehave
 
