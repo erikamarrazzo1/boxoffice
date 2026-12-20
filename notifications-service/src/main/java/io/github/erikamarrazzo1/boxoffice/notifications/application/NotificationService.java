@@ -1,0 +1,53 @@
+package io.github.erikamarrazzo1.boxoffice.notifications.application;
+
+import java.time.Clock;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import io.github.erikamarrazzo1.boxoffice.notifications.domain.Notification;
+import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
+
+@Service
+public class NotificationService {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private static final DateTimeFormatter START_TIME = DateTimeFormatter
+            .ofPattern("d MMMM yyyy 'at' HH:mm 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
+
+    private final NotificationRepository notifications;
+    private final Clock clock;
+
+    public NotificationService(NotificationRepository notifications, Clock clock) {
+        this.notifications = notifications;
+        this.clock = clock;
+    }
+
+    public void bookingConfirmed(BookingConfirmed event) {
+        send(new Notification(event.eventId(), event.bookingId(), event.customerEmail(),
+                "Your booking for %s is confirmed".formatted(event.movie()),
+                "%s, %s. Row %d, seat %d. Starts on %s.".formatted(event.movie(), event.room(), event.seatRow(),
+                        event.seatNumber(), START_TIME.format(event.startsAt())),
+                clock.instant()));
+    }
+
+    public List<Notification> findByBooking(UUID bookingId) {
+        return notifications.findByBooking(bookingId);
+    }
+
+    private void send(Notification notification) {
+        if (notifications.addIfAbsent(notification)) {
+            log.info("Sent notification for booking {}: {}", notification.bookingId(), notification.subject());
+        }
+        else {
+            log.info("Event {} was already notified, ignoring it", notification.eventId());
+        }
+    }
+
+}
