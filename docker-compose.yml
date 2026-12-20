@@ -84,6 +84,7 @@ services:
       - "127.0.0.1:8081:8081"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payments
+      PAYMENTS_PROVIDER_BASEURL: http://fake-payment-provider:8083
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
     depends_on:
       postgres:
@@ -120,6 +121,8 @@ services:
         MODULE: fake-payment-provider
     ports:
       - "127.0.0.1:8083:8083"
+    environment:
+      PROVIDER_WEBHOOKURL: http://payments-service:8081/webhooks/payments
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
