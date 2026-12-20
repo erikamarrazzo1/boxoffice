@@ -17,7 +17,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.github.erikamarrazzo1.boxoffice.notifications.application.NotificationService;
 import io.github.erikamarrazzo1.boxoffice.notifications.domain.Notification;
+import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
+import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,6 +56,25 @@ class NotificationFlowTests {
         assertThat(sent.body()).isEqualTo("Metropolis, Room 1. Row 3, seat 7. Starts on 1 January 2030 at 20:30 UTC.");
         assertThat(mvc.get().uri("/api/notifications?bookingId={id}", event.bookingId())).hasStatusOk()
                 .bodyJson().extractingPath("$.length()").isEqualTo(1);
+    }
+
+    @Test
+    void cancelledAndExpiredBookingsAreNotified() {
+        Instant startsAt = Instant.parse("2030-01-01T20:30:00Z");
+        BookingCancelled cancelled = new BookingCancelled(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
+                "ada@example.com", "Metropolis", startsAt);
+        BookingExpired expired = new BookingExpired(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
+                "bob@example.com", "Metropolis", startsAt);
+
+        send("BookingCancelled", json.writeValueAsString(cancelled), cancelled.bookingId());
+        send("BookingExpired", json.writeValueAsString(expired), expired.bookingId());
+
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+            assertThat(notifications.findByBooking(cancelled.bookingId())).extracting(Notification::subject)
+                    .containsExactly("Your booking for Metropolis was cancelled");
+            assertThat(notifications.findByBooking(expired.bookingId())).extracting(Notification::subject)
+                    .containsExactly("Your booking for Metropolis has expired");
+        });
     }
 
     @Test

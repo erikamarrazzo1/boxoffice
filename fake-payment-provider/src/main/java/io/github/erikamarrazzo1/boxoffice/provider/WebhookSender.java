@@ -1,6 +1,5 @@
 package io.github.erikamarrazzo1.boxoffice.provider;
 
-import java.time.Duration;
 import java.time.Instant;
 
 import org.slf4j.Logger;
@@ -26,12 +25,8 @@ class WebhookSender {
         this.properties = properties;
     }
 
-    void schedule(Webhook webhook) {
-        schedule(webhook, 1, properties.webhookDelay());
-    }
-
-    private void schedule(Webhook webhook, int attempt, Duration delay) {
-        scheduler.schedule(() -> deliver(webhook, attempt), Instant.now().plus(delay));
+    void send(Webhook webhook) {
+        deliver(webhook, 1);
     }
 
     private void deliver(Webhook webhook, int attempt) {
@@ -47,7 +42,7 @@ class WebhookSender {
             log.warn("Delivery {}/{} of webhook {} failed: {}", attempt, properties.maxAttempts(),
                     webhook.eventId(), ex.getMessage());
             if (attempt < properties.maxAttempts()) {
-                schedule(webhook, attempt + 1, properties.retryDelay());
+                scheduler.schedule(() -> deliver(webhook, attempt + 1), Instant.now().plus(properties.retryDelay()));
             }
         }
     }

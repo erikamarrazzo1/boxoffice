@@ -1,5 +1,7 @@
 package io.github.erikamarrazzo1.boxoffice.booking.adapter.in.kafka;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -8,10 +10,13 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.github.erikamarrazzo1.boxoffice.booking.application.BookingService;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
+import io.github.erikamarrazzo1.boxoffice.events.PaymentFailed;
 import io.github.erikamarrazzo1.boxoffice.events.PaymentSucceeded;
 
 @Component
 class PaymentEventsListener {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentEventsListener.class);
 
     private final BookingService bookings;
     private final JsonMapper json;
@@ -23,8 +28,10 @@ class PaymentEventsListener {
 
     @KafkaListener(topics = Messaging.PAYMENT_EVENTS_TOPIC)
     void on(@Payload String payload, @Header(Messaging.EVENT_TYPE_HEADER) String eventType) {
-        if (eventType.equals(PaymentSucceeded.class.getSimpleName())) {
-            bookings.confirm(json.readValue(payload, PaymentSucceeded.class).bookingId());
+        switch (eventType) {
+            case "PaymentSucceeded" -> bookings.confirm(json.readValue(payload, PaymentSucceeded.class).bookingId());
+            case "PaymentFailed" -> bookings.cancel(json.readValue(payload, PaymentFailed.class).bookingId());
+            default -> log.debug("Ignoring {}", eventType);
         }
     }
 

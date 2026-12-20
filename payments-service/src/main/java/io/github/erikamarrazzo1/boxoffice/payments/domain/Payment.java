@@ -12,18 +12,21 @@ public final class Payment {
     private final String currency;
     private final Instant createdAt;
     private PaymentStatus status;
+    private Instant nextCheckAt;
 
-    public Payment(UUID id, UUID bookingId, BigDecimal amount, String currency, Instant createdAt, PaymentStatus status) {
+    public Payment(UUID id, UUID bookingId, BigDecimal amount, String currency, Instant createdAt, PaymentStatus status,
+            Instant nextCheckAt) {
         this.id = id;
         this.bookingId = bookingId;
         this.amount = amount;
         this.currency = currency;
         this.createdAt = createdAt;
         this.status = status;
+        this.nextCheckAt = nextCheckAt;
     }
 
-    public static Payment create(UUID bookingId, BigDecimal amount, String currency, Instant now) {
-        return new Payment(UUID.randomUUID(), bookingId, amount, currency, now, PaymentStatus.PENDING);
+    public static Payment create(UUID bookingId, BigDecimal amount, String currency, Instant now, Instant firstCheckAt) {
+        return new Payment(UUID.randomUUID(), bookingId, amount, currency, now, PaymentStatus.PENDING, firstCheckAt);
     }
 
     public boolean markRequested() {
@@ -40,6 +43,24 @@ public final class Payment {
             return false;
         }
         status = PaymentStatus.SUCCEEDED;
+        nextCheckAt = null;
+        return true;
+    }
+
+    public boolean fail() {
+        if (status == PaymentStatus.SUCCEEDED || status == PaymentStatus.FAILED) {
+            return false;
+        }
+        status = PaymentStatus.FAILED;
+        nextCheckAt = null;
+        return true;
+    }
+
+    public boolean checkAgainAt(Instant instant) {
+        if (nextCheckAt == null) {
+            return false;
+        }
+        nextCheckAt = instant;
         return true;
     }
 
@@ -65,6 +86,10 @@ public final class Payment {
 
     public PaymentStatus status() {
         return status;
+    }
+
+    public Instant nextCheckAt() {
+        return nextCheckAt;
     }
 
 }

@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -39,9 +40,13 @@ import io.github.erikamarrazzo1.boxoffice.booking.domain.Booking;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.BookingStatus;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Money;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Screening;
+import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
 import io.github.erikamarrazzo1.boxoffice.events.BookingCreated;
+import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
+import io.github.erikamarrazzo1.boxoffice.events.IntegrationEvent;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
+import io.github.erikamarrazzo1.boxoffice.events.PaymentFailed;
 import io.github.erikamarrazzo1.boxoffice.events.PaymentSucceeded;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +71,8 @@ class BookingFlowTests {
     private KafkaTemplate<String, String> kafka;
     @Autowired
     private JsonMapper json;
+    @Autowired
+    private JdbcClient jdbc;
     @Autowired
     private BookingEventsRecorder recorder;
 
@@ -140,7 +147,7 @@ class BookingFlowTests {
             send(payment);
         }
         // Same key, same partition: once this booking is confirmed, the five events above were consumed.
-        Booking marker = bookings.create(screenings.seats(screening.id()).get(1).seat().id(), "bob@example.com");
+        Booking marker = bookings.create(otherSeatId(), "bob@example.com");
         send(new PaymentSucceeded(UUID.randomUUID(), Instant.now(), marker.id(), UUID.randomUUID()), booking.id());
 
         await().atMost(TIMEOUT).until(() -> recorder.count(marker.id(), BookingConfirmed.class) == 1);
@@ -151,6 +158,30 @@ class BookingFlowTests {
         BookingConfirmed event = recorder.first(booking.id(), BookingConfirmed.class, json);
         assertThat(event.movie()).isEqualTo("Metropolis");
         assertThat(event.customerEmail()).isEqualTo("ada@example.com");
+    }
+
+    @Test
+    void aFailedPaymentCancelsTheBookingAndFreesTheSeat() {
+        Booking booking = bookings.create(seatId, "ada@example.com");
+
+        send(new PaymentFailed(UUID.randomUUID(), Instant.now(), booking.id(), UUID.randomUUID()), booking.id());
+
+        await().atMost(TIMEOUT).until(() -> recorder.count(booking.id(), BookingCancelled.class) == 1);
+        assertThat(bookings.get(booking.id()).status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(book(seatId)).hasStatus(201);
+    }
+
+    @Test
+    void anUnpaidBookingExpiresAndFreesTheSeat() {
+        Booking booking = bookings.create(seatId, "ada@example.com");
+        Booking notYetExpired = bookings.create(otherSeatId(), "bob@example.com");
+
+        jdbc.sql("update bookings set hold_expires_at = now() where id = :id").param("id", booking.id()).update();
+
+        await().atMost(TIMEOUT).until(() -> recorder.count(booking.id(), BookingExpired.class) == 1);
+        assertThat(bookings.get(booking.id()).status()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(bookings.get(notYetExpired.id()).status()).isEqualTo(BookingStatus.PENDING);
+        assertThat(book(seatId)).hasStatus(201);
     }
 
     @Test
@@ -170,6 +201,10 @@ class BookingFlowTests {
         return UUID.fromString(location.substring(location.lastIndexOf('/') + 1));
     }
 
+    private UUID otherSeatId() {
+        return screenings.seats(screening.id()).get(1).seat().id();
+    }
+
     private String holdKey() {
         return "seat-hold:" + seatId;
     }
@@ -178,9 +213,9 @@ class BookingFlowTests {
         send(event, event.bookingId());
     }
 
-    private void send(PaymentSucceeded event, UUID key) {
+    private void send(IntegrationEvent event, UUID key) {
         var message = new ProducerRecord<>(Messaging.PAYMENT_EVENTS_TOPIC, key.toString(), json.writeValueAsString(event));
-        message.headers().add(Messaging.EVENT_TYPE_HEADER, "PaymentSucceeded".getBytes(StandardCharsets.UTF_8));
+        message.headers().add(Messaging.EVENT_TYPE_HEADER, event.getClass().getSimpleName().getBytes(StandardCharsets.UTF_8));
         kafka.send(message).join();
     }
 

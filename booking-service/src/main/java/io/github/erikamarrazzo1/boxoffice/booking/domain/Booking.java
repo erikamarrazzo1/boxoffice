@@ -48,6 +48,22 @@ public final class Booking {
         return true;
     }
 
+    public boolean cancel() {
+        return close(BookingStatus.CANCELLED);
+    }
+
+    public boolean expire() {
+        return close(BookingStatus.EXPIRED);
+    }
+
+    private boolean close(BookingStatus closedStatus) {
+        if (status != BookingStatus.PENDING) {
+            return false;
+        }
+        status = closedStatus;
+        return true;
+    }
+
     public UUID id() {
         return id;
     }

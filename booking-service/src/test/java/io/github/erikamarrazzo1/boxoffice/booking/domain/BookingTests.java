@@ -53,6 +53,20 @@ class BookingTests {
         assertThat(booking.status()).isEqualTo(status);
     }
 
+    @Test
+    void onlyAPendingBookingCanBeCancelledOrExpired() {
+        Booking cancelled = createFor(NOW.plusSeconds(1));
+        Booking confirmed = createFor(NOW.plusSeconds(1));
+        confirmed.confirm();
+
+        assertThat(cancelled.cancel()).isTrue();
+        assertThat(cancelled.expire()).isFalse();
+        assertThat(cancelled.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(confirmed.cancel()).isFalse();
+        assertThat(confirmed.expire()).isFalse();
+        assertThat(confirmed.status()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
     private static Booking createFor(Instant startsAt) {
         Screening screening = new Screening(UUID.randomUUID(), "Metropolis", "Room 1", startsAt, PRICE);
         Seat seat = new Seat(UUID.randomUUID(), screening.id(), 1, 1);

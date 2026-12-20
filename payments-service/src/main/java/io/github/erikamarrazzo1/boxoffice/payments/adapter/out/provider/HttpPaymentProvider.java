@@ -6,9 +6,11 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 import io.github.erikamarrazzo1.boxoffice.payments.application.PaymentProvider;
+import io.github.erikamarrazzo1.boxoffice.payments.application.ProviderStatus;
 import io.github.erikamarrazzo1.boxoffice.payments.domain.Payment;
 
 @Component
@@ -28,6 +30,22 @@ class HttpPaymentProvider implements PaymentProvider {
                 .body(new PaymentRequest(payment.id(), payment.amount(), payment.currency()))
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    @Override
+    public ProviderStatus findStatus(UUID paymentId) {
+        try {
+            return http.get().uri("/api/payments?reference={reference}", paymentId)
+                    .retrieve()
+                    .requiredBody(PaymentStatusResponse.class)
+                    .status();
+        }
+        catch (HttpClientErrorException.NotFound ex) {
+            return ProviderStatus.NOT_FOUND;
+        }
+    }
+
+    record PaymentStatusResponse(ProviderStatus status) {
     }
 
     record PaymentRequest(UUID reference, BigDecimal amount, String currency) {

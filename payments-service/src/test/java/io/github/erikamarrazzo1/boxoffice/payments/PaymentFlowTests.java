@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -26,6 +27,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -43,7 +45,7 @@ import io.github.erikamarrazzo1.boxoffice.events.Messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-@SpringBootTest
+@SpringBootTest(properties = { "payments.reconciliation.retry-interval=200ms", "payments.reconciliation.poll-interval=100ms" })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, PaymentFlowTests.RecorderConfiguration.class })
 class PaymentFlowTests {
@@ -59,6 +61,8 @@ class PaymentFlowTests {
     private KafkaTemplate<String, String> kafka;
     @Autowired
     private JsonMapper json;
+    @Autowired
+    private JdbcClient jdbc;
     @Autowired
     private PaymentEventsRecorder recorder;
 
@@ -142,6 +146,47 @@ class PaymentFlowTests {
         assertThat(payment().status()).isEqualTo(PaymentStatus.SUCCEEDED);
     }
 
+    @Test
+    void aFailedPaymentPublishesPaymentFailedOnce() {
+        send(bookingCreated());
+        awaitEvents("PaymentRequested");
+
+        assertThat(webhook(UUID.randomUUID(), "payment.failed", payment().id())).hasStatus(204);
+        assertThat(webhook(UUID.randomUUID(), "payment.failed", payment().id())).hasStatus(204);
+
+        awaitEvents("PaymentRequested", "PaymentFailed");
+        assertThat(payment().status()).isEqualTo(PaymentStatus.FAILED);
+    }
+
+    @Test
+    void aLostWebhookIsRecoveredByAskingTheProvider() {
+        send(bookingCreated());
+        awaitEvents("PaymentRequested");
+        assertThat(payment().nextCheckAt()).isAfter(Instant.now().plusSeconds(500));
+
+        provider.statuses.addAll(List.of("UNAVAILABLE", "PENDING", "SUCCEEDED"));
+        makeCheckDue();
+
+        awaitEvents("PaymentRequested", "PaymentSucceeded");
+        assertThat(provider.statuses).isEmpty();
+        assertThat(payment().nextCheckAt()).isNull();
+    }
+
+    @Test
+    void aPaymentUnknownToTheProviderFails() {
+        send(bookingCreated());
+        awaitEvents("PaymentRequested");
+
+        provider.statuses.add("NOT_FOUND");
+        makeCheckDue();
+
+        awaitEvents("PaymentRequested", "PaymentFailed");
+    }
+
+    private void makeCheckDue() {
+        jdbc.sql("update payments set next_check_at = now() where booking_id = :id").param("id", bookingId).update();
+    }
+
     private BookingCreated bookingCreated() {
         return new BookingCreated(UUID.randomUUID(), Instant.now(), bookingId, new BigDecimal("9.50"), "EUR",
                 Instant.now().plusSeconds(600));
@@ -156,9 +201,13 @@ class PaymentFlowTests {
     }
 
     private MvcTestResult succeeded(UUID eventId, UUID paymentId) {
+        return webhook(eventId, "payment.succeeded", paymentId);
+    }
+
+    private MvcTestResult webhook(UUID eventId, String type, UUID paymentId) {
         return mvc.post().uri("/webhooks/payments").contentType(MediaType.APPLICATION_JSON).content("""
-                {"eventId": "%s", "type": "payment.succeeded", "reference": "%s"}
-                """.formatted(eventId, paymentId)).exchange();
+                {"eventId": "%s", "type": "%s", "reference": "%s"}
+                """.formatted(eventId, type, paymentId)).exchange();
     }
 
     private void send(BookingCreated event) {
@@ -172,6 +221,7 @@ class PaymentFlowTests {
         final HttpServer server;
         final List<String> idempotencyKeys = new CopyOnWriteArrayList<>();
         final AtomicInteger failuresLeft = new AtomicInteger();
+        final Queue<String> statuses = new ConcurrentLinkedQueue<>();
         volatile Runnable beforeResponse = () -> { };
 
         ProviderStub() {
@@ -183,6 +233,10 @@ class PaymentFlowTests {
             }
             server.createContext("/api/payments", exchange -> {
                 exchange.getRequestBody().readAllBytes();
+                if (exchange.getRequestMethod().equals("GET")) {
+                    answerStatus(exchange);
+                    return;
+                }
                 idempotencyKeys.add(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
                 boolean fail = failuresLeft.getAndUpdate(left -> Math.max(0, left - 1)) > 0;
                 if (!fail) {
@@ -194,6 +248,21 @@ class PaymentFlowTests {
             server.start();
         }
 
+        private void answerStatus(HttpExchange exchange) throws IOException {
+            String status = statuses.remove();
+            switch (status) {
+                case "NOT_FOUND" -> exchange.sendResponseHeaders(404, -1);
+                case "UNAVAILABLE" -> exchange.sendResponseHeaders(503, -1);
+                default -> {
+                    byte[] body = "{\"status\": \"%s\"}".formatted(status).getBytes(StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().add("Content-Type", "application/json");
+                    exchange.sendResponseHeaders(200, body.length);
+                    exchange.getResponseBody().write(body);
+                }
+            }
+            exchange.close();
+        }
+
         String url() {
             return "http://localhost:" + server.getAddress().getPort();
         }
@@ -201,6 +270,7 @@ class PaymentFlowTests {
         void reset() {
             idempotencyKeys.clear();
             failuresLeft.set(0);
+            statuses.clear();
             beforeResponse = () -> { };
         }
 

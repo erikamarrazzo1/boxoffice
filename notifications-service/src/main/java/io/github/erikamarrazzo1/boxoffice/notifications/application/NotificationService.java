@@ -12,7 +12,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import io.github.erikamarrazzo1.boxoffice.notifications.domain.Notification;
+import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
+import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
 
 @Service
 public class NotificationService {
@@ -34,6 +36,22 @@ public class NotificationService {
                 "Your booking for %s is confirmed".formatted(event.movie()),
                 "%s, %s. Row %d, seat %d. Starts on %s.".formatted(event.movie(), event.room(), event.seatRow(),
                         event.seatNumber(), START_TIME.format(event.startsAt())),
+                clock.instant()));
+    }
+
+    public void bookingCancelled(BookingCancelled event) {
+        send(new Notification(event.eventId(), event.bookingId(), event.customerEmail(),
+                "Your booking for %s was cancelled".formatted(event.movie()),
+                "The payment for %s on %s failed and your seat has been released.".formatted(event.movie(),
+                        START_TIME.format(event.startsAt())),
+                clock.instant()));
+    }
+
+    public void bookingExpired(BookingExpired event) {
+        send(new Notification(event.eventId(), event.bookingId(), event.customerEmail(),
+                "Your booking for %s has expired".formatted(event.movie()),
+                "We did not receive the payment for %s on %s in time and your seat has been released.".formatted(
+                        event.movie(), START_TIME.format(event.startsAt())),
                 clock.instant()));
     }
 

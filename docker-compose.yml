@@ -62,6 +62,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
       SPRING_DATA_REDIS_HOST: redis
+      BOOKING_HOLDDURATION: ${HOLD_DURATION:-10m}
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,6 +84,7 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payments
       PAYMENTS_PROVIDER_BASEURL: http://fake-payment-provider:8083
+      PAYMENTS_RECONCILIATION_LEADBEFOREHOLDEXPIRY: ${RECONCILIATION_LEAD:-30s}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:19092
     depends_on:
       postgres:
@@ -121,6 +123,8 @@ services:
       - "127.0.0.1:8083:8083"
     environment:
       PROVIDER_WEBHOOKURL: http://payments-service:8081/webhooks/payments
+      PROVIDER_FAILURERATE: ${FAILURE_RATE:-0}
+      PROVIDER_LOSTWEBHOOKRATE: ${LOST_WEBHOOK_RATE:-0}
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]

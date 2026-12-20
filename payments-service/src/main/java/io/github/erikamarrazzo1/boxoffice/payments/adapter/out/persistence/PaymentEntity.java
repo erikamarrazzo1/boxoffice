@@ -25,6 +25,7 @@ class PaymentEntity {
     @Enumerated(EnumType.STRING)
     private PaymentStatus status;
     private Instant createdAt;
+    private Instant nextCheckAt;
 
     protected PaymentEntity() {
     }
@@ -36,14 +37,16 @@ class PaymentEntity {
         this.currency = payment.currency();
         this.status = payment.status();
         this.createdAt = payment.createdAt();
+        this.nextCheckAt = payment.nextCheckAt();
     }
 
     void updateFrom(Payment payment) {
         this.status = payment.status();
+        this.nextCheckAt = payment.nextCheckAt();
     }
 
     Payment toDomain() {
-        return new Payment(id, bookingId, amount, currency, createdAt, status);
+        return new Payment(id, bookingId, amount, currency, createdAt, status, nextCheckAt);
     }
 
 }

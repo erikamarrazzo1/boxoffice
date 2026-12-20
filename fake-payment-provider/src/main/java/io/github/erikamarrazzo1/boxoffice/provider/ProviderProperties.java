@@ -11,5 +11,7 @@ record ProviderProperties(
         URI webhookUrl,
         @DefaultValue("1s") Duration webhookDelay,
         @DefaultValue("2s") Duration retryDelay,
-        @DefaultValue("5") int maxAttempts) {
+        @DefaultValue("5") int maxAttempts,
+        @DefaultValue("0") double failureRate,
+        @DefaultValue("0") double lostWebhookRate) {
 }

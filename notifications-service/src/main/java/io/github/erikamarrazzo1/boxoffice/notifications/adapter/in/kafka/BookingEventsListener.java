@@ -1,5 +1,7 @@
 package io.github.erikamarrazzo1.boxoffice.notifications.adapter.in.kafka;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -7,11 +9,15 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.github.erikamarrazzo1.boxoffice.notifications.application.NotificationService;
+import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
+import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
 import io.github.erikamarrazzo1.boxoffice.events.Messaging;
 
 @Component
 class BookingEventsListener {
+
+    private static final Logger log = LoggerFactory.getLogger(BookingEventsListener.class);
 
     private final NotificationService notifications;
     private final JsonMapper json;
@@ -23,8 +29,11 @@ class BookingEventsListener {
 
     @KafkaListener(topics = Messaging.BOOKING_EVENTS_TOPIC)
     void on(@Payload String payload, @Header(Messaging.EVENT_TYPE_HEADER) String eventType) {
-        if (eventType.equals(BookingConfirmed.class.getSimpleName())) {
-            notifications.bookingConfirmed(json.readValue(payload, BookingConfirmed.class));
+        switch (eventType) {
+            case "BookingConfirmed" -> notifications.bookingConfirmed(json.readValue(payload, BookingConfirmed.class));
+            case "BookingCancelled" -> notifications.bookingCancelled(json.readValue(payload, BookingCancelled.class));
+            case "BookingExpired" -> notifications.bookingExpired(json.readValue(payload, BookingExpired.class));
+            default -> log.debug("Ignoring {}", eventType);
         }
     }
 

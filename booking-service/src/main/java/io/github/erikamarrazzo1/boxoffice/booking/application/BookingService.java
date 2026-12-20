@@ -1,8 +1,10 @@
 package io.github.erikamarrazzo1.boxoffice.booking.application;
 
 import java.time.Clock;
-import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,11 +14,16 @@ import io.github.erikamarrazzo1.boxoffice.booking.domain.Booking;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Screening;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Seat;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.SeatUnavailableException;
+import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
 import io.github.erikamarrazzo1.boxoffice.events.BookingConfirmed;
 import io.github.erikamarrazzo1.boxoffice.events.BookingCreated;
+import io.github.erikamarrazzo1.boxoffice.events.BookingExpired;
+import io.github.erikamarrazzo1.boxoffice.events.IntegrationEvent;
 
 @Service
 public class BookingService {
+
+    private static final int EXPIRY_BATCH_SIZE = 100;
 
     private final BookingRepository bookings;
     private final ScreeningRepository screenings;
@@ -60,16 +67,38 @@ public class BookingService {
 
     @Transactional
     public void confirm(UUID bookingId) {
-        Booking booking = bookings.findForUpdate(bookingId)
-                .orElseThrow(() -> new NotFoundException("Booking", bookingId));
-        if (booking.confirm()) {
-            bookings.update(booking);
-            events.publish(confirmed(booking));
-        }
+        change(bookingId, Booking::confirm, this::confirmed);
+    }
+
+    public void cancel(UUID bookingId) {
+        closeAndRelease(bookingId, Booking::cancel, this::cancelled);
+    }
+
+    public void expire(UUID bookingId) {
+        closeAndRelease(bookingId, Booking::expire, this::expired);
+    }
+
+    public List<UUID> findOverdue() {
+        return bookings.findPendingWithHoldExpiredAt(clock.instant(), EXPIRY_BATCH_SIZE);
     }
 
     public Booking get(UUID bookingId) {
         return bookings.find(bookingId).orElseThrow(() -> new NotFoundException("Booking", bookingId));
+    }
+
+    private void closeAndRelease(UUID bookingId, Predicate<Booking> close, Function<Booking, IntegrationEvent> event) {
+        Booking booking = transaction.execute(status -> change(bookingId, close, event));
+        holds.release(booking.seatId(), bookingId);
+    }
+
+    private Booking change(UUID bookingId, Predicate<Booking> change, Function<Booking, IntegrationEvent> event) {
+        Booking booking = bookings.findForUpdate(bookingId)
+                .orElseThrow(() -> new NotFoundException("Booking", bookingId));
+        if (change.test(booking)) {
+            bookings.update(booking);
+            events.publish(event.apply(booking));
+        }
+        return booking;
     }
 
     private Seat findSeat(UUID seatId) {
@@ -89,9 +118,20 @@ public class BookingService {
     private BookingConfirmed confirmed(Booking booking) {
         Seat seat = findSeat(booking.seatId());
         Screening screening = findScreening(seat);
-        Instant now = clock.instant();
-        return new BookingConfirmed(UUID.randomUUID(), now, booking.id(), booking.customerEmail(),
+        return new BookingConfirmed(UUID.randomUUID(), clock.instant(), booking.id(), booking.customerEmail(),
                 screening.movie(), screening.room(), screening.startsAt(), seat.row(), seat.number());
+    }
+
+    private BookingCancelled cancelled(Booking booking) {
+        Screening screening = findScreening(findSeat(booking.seatId()));
+        return new BookingCancelled(UUID.randomUUID(), clock.instant(), booking.id(), booking.customerEmail(),
+                screening.movie(), screening.startsAt());
+    }
+
+    private BookingExpired expired(Booking booking) {
+        Screening screening = findScreening(findSeat(booking.seatId()));
+        return new BookingExpired(UUID.randomUUID(), clock.instant(), booking.id(), booking.customerEmail(),
+                screening.movie(), screening.startsAt());
     }
 
 }

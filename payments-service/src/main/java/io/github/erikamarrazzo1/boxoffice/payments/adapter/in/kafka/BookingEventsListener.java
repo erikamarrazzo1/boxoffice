@@ -25,7 +25,8 @@ class BookingEventsListener {
     void on(@Payload String payload, @Header(Messaging.EVENT_TYPE_HEADER) String eventType) {
         if (eventType.equals(BookingCreated.class.getSimpleName())) {
             BookingCreated event = json.readValue(payload, BookingCreated.class);
-            payments.requestPayment(event.bookingId(), event.amount(), event.currency());
+            payments.requestPayment(event.bookingId(), event.amount(), event.currency(),
+                    event.holdExpiresAt());
         }
     }
 

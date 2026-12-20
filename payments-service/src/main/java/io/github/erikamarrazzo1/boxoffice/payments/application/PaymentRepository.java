@@ -1,5 +1,7 @@
 package io.github.erikamarrazzo1.boxoffice.payments.application;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,5 +16,7 @@ public interface PaymentRepository {
     Optional<Payment> findByBooking(UUID bookingId);
 
     Optional<Payment> findForUpdate(UUID id);
+
+    List<Payment> findDueForCheck(Instant instant, int limit);
 
 }

@@ -35,6 +35,7 @@ class ProviderWebhookController {
     void receive(@Valid @RequestBody ProviderWebhook webhook) {
         switch (webhook.type()) {
             case "payment.succeeded" -> payments.paymentSucceeded(webhook.eventId(), webhook.reference());
+            case "payment.failed" -> payments.paymentFailed(webhook.eventId(), webhook.reference());
             default -> log.warn("Ignoring webhook {} of unknown type {}", webhook.eventId(), webhook.type());
         }
     }
