@@ -93,6 +93,7 @@ A change that breaks one of these is wrong, even if the tests pass:
 4. Every Kafka listener and webhook can receive the same message many times, late or out of order.
 5. No remote call to the payment provider inside a database transaction.
 6. Passwords are stored only as BCrypt hashes, and neither passwords nor hashes appear in responses, logs or events.
+7. A webhook is processed only if its `Boxoffice-Signature` matches the raw body. Verify before parsing, and never re-serialize the body before checking it.
 
 ## Structure
 

@@ -2,7 +2,9 @@ package io.github.erikamarrazzo1.boxoffice.provider;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -31,6 +33,7 @@ import static org.awaitility.Awaitility.await;
 class PaymentSimulationTests {
 
     private static final List<String> deliveries = new CopyOnWriteArrayList<>();
+    private static final List<String> signatures = new CopyOnWriteArrayList<>();
     private static final AtomicInteger failuresLeft = new AtomicInteger();
     private static HttpServer receiver;
 
@@ -38,12 +41,16 @@ class PaymentSimulationTests {
     private MockMvcTester mvc;
     @Autowired
     private JsonMapper json;
+    @Autowired
+    private WebhookSigner signer;
 
     @BeforeAll
     static void startReceiver() throws IOException {
         receiver = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         receiver.createContext("/webhooks", exchange -> {
-            deliveries.add(new String(exchange.getRequestBody().readAllBytes()));
+            byte[] body = exchange.getRequestBody().readAllBytes();
+            deliveries.add(new String(body));
+            signatures.add(exchange.getRequestHeaders().getFirst("Boxoffice-Signature") + " " + new String(body));
             boolean fail = failuresLeft.getAndUpdate(left -> Math.max(0, left - 1)) > 0;
             exchange.sendResponseHeaders(fail ? 500 : 204, -1);
             exchange.close();
@@ -64,6 +71,7 @@ class PaymentSimulationTests {
     @BeforeEach
     void reset() {
         deliveries.clear();
+        signatures.clear();
         failuresLeft.set(0);
     }
 
@@ -81,6 +89,23 @@ class PaymentSimulationTests {
         Webhook webhook = json.readValue(deliveries.get(1), Webhook.class);
         assertThat(webhook.type()).isEqualTo("payment.succeeded");
         assertThat(webhook.reference()).isEqualTo(reference);
+    }
+
+    @Test
+    void webhooksAreSignedWithTheSharedSecret() {
+        pay(UUID.randomUUID().toString());
+        awaitDeliveries(2);
+
+        for (String delivery : signatures) {
+            String header = delivery.substring(0, delivery.indexOf(' '));
+            String body = delivery.substring(delivery.indexOf(' ') + 1);
+            Instant signedAt = Instant.ofEpochSecond(Long.parseLong(header.substring(2, header.indexOf(','))));
+            assertThat(header).isEqualTo(signer.sign(body.getBytes(StandardCharsets.UTF_8), signedAt));
+            assertThat(signedAt).isBetween(Instant.now().minusSeconds(10), Instant.now());
+        }
+        assertThat(signer.sign("{}".getBytes(StandardCharsets.UTF_8), Instant.ofEpochSecond(1)))
+                .isNotEqualTo(new WebhookSigner(new ProviderProperties(null, "other-secret", null, null, 0, 0, 0, 0, 0, 0, null))
+                        .sign("{}".getBytes(StandardCharsets.UTF_8), Instant.ofEpochSecond(1)));
     }
 
     @Test

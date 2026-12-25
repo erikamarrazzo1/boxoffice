@@ -92,6 +92,14 @@ class AuthFlowTests {
     }
 
     @Test
+    void rejectsPasswordsLongerThanBcryptCanHash() {
+        String accented = "è".repeat(40);
+
+        assertThat(register(email, accented)).hasStatus(400);
+        assertThat(loginRequest("admin@example.com", accented)).hasStatus(401);
+    }
+
+    @Test
     void wrongPasswordAndUnknownEmailGetTheSameAnswer() {
         register(email, PASSWORD);
 

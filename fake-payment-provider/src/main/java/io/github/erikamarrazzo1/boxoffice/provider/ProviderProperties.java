@@ -9,6 +9,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties("provider")
 record ProviderProperties(
         URI webhookUrl,
+        String webhookSecret,
         @DefaultValue("1s") Duration webhookDelay,
         @DefaultValue("2s") Duration retryDelay,
         @DefaultValue("5") int maxAttempts,

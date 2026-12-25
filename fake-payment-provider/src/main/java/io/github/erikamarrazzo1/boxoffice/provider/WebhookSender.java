@@ -9,6 +9,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 class WebhookSender {
@@ -18,22 +19,28 @@ class WebhookSender {
     private final TaskScheduler scheduler;
     private final RestClient http;
     private final ProviderProperties properties;
+    private final WebhookSigner signer;
+    private final JsonMapper json;
 
-    WebhookSender(TaskScheduler scheduler, RestClient.Builder http, ProviderProperties properties) {
+    WebhookSender(TaskScheduler scheduler, RestClient.Builder http, ProviderProperties properties, WebhookSigner signer,
+            JsonMapper json) {
         this.scheduler = scheduler;
         this.http = http.build();
         this.properties = properties;
+        this.signer = signer;
+        this.json = json;
     }
 
     void send(Webhook webhook) {
-        deliver(webhook, 1);
+        deliver(webhook, json.writeValueAsBytes(webhook), 1);
     }
 
-    private void deliver(Webhook webhook, int attempt) {
+    private void deliver(Webhook webhook, byte[] body, int attempt) {
         try {
             http.post().uri(properties.webhookUrl())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(webhook)
+                    .header(WebhookSigner.HEADER, signer.sign(body, Instant.now()))
+                    .body(body)
                     .retrieve()
                     .toBodilessEntity();
             log.info("Delivered {} for payment {}", webhook.type(), webhook.reference());
@@ -42,7 +49,7 @@ class WebhookSender {
             log.warn("Delivery {}/{} of webhook {} failed: {}", attempt, properties.maxAttempts(),
                     webhook.eventId(), ex.getMessage());
             if (attempt < properties.maxAttempts()) {
-                scheduler.schedule(() -> deliver(webhook, attempt + 1), Instant.now().plus(properties.retryDelay()));
+                scheduler.schedule(() -> deliver(webhook, body, attempt + 1), Instant.now().plus(properties.retryDelay()));
             }
         }
     }

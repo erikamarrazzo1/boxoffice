@@ -1,5 +1,6 @@
 package io.github.erikamarrazzo1.boxoffice.booking.application;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
@@ -13,6 +14,8 @@ import io.github.erikamarrazzo1.boxoffice.booking.domain.Role;
 
 @Service
 public class AccountService {
+
+    private static final int MAX_PASSWORD_BYTES = 72;
 
     private final AccountRepository accounts;
     private final PasswordEncoder passwordEncoder;
@@ -29,6 +32,9 @@ public class AccountService {
     }
 
     public Account register(String email, String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw new InvalidPasswordException("Password must be at most %d bytes".formatted(MAX_PASSWORD_BYTES));
+        }
         Account account = newAccount(email, password, Role.CUSTOMER);
         if (!accounts.addIfAbsent(account, clock.instant())) {
             throw new EmailAlreadyRegisteredException(account.email());

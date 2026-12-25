@@ -85,7 +85,7 @@ class PaymentSimulatorTests {
 
     private PaymentSimulator simulator(double failureRate, double lostWebhookRate, double duplicateRate,
             double outOfOrderRate) {
-        return new PaymentSimulator(webhooks, immediateScheduler, new ProviderProperties(URI.create("http://localhost"),
+        return new PaymentSimulator(webhooks, immediateScheduler, new ProviderProperties(URI.create("http://localhost"), "secret",
                 Duration.ZERO, Duration.ZERO, 1, failureRate, lostWebhookRate, duplicateRate, outOfOrderRate, 0, Duration.ZERO));
     }
 

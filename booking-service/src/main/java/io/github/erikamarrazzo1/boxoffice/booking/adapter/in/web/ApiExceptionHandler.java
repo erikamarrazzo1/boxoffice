@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import io.github.erikamarrazzo1.boxoffice.booking.application.EmailAlreadyRegisteredException;
 import io.github.erikamarrazzo1.boxoffice.booking.application.InvalidCredentialsException;
+import io.github.erikamarrazzo1.boxoffice.booking.application.InvalidPasswordException;
 import io.github.erikamarrazzo1.boxoffice.booking.application.NotFoundException;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.ScreeningAlreadyStartedException;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.SeatUnavailableException;
@@ -17,6 +18,11 @@ class ApiExceptionHandler {
     @ExceptionHandler
     ProblemDetail notFound(NotFoundException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler
+    ProblemDetail invalidPassword(InvalidPasswordException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler

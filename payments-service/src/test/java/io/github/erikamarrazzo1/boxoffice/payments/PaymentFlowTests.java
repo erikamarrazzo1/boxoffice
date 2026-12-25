@@ -4,14 +4,19 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -21,6 +26,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -65,6 +71,8 @@ class PaymentFlowTests {
     private JsonMapper json;
     @Autowired
     private JdbcClient jdbc;
+    @Value("${payments.webhook.secret}")
+    private String webhookSecret;
     @Autowired
     private PaymentEventsRecorder recorder;
 
@@ -217,6 +225,24 @@ class PaymentFlowTests {
         assertThat(recorder.types(bookingId)).containsExactly("PaymentRequested", "PaymentSucceeded");
     }
 
+    @Test
+    void webhooksWithoutAValidSignatureAreRejectedAndChangeNothing() {
+        send(bookingCreated());
+        awaitEvents("PaymentRequested");
+        String body = webhookBody(UUID.randomUUID(), "payment.succeeded", payment().id());
+        String tampered = body.replace("payment.succeeded", "payment.failed");
+
+        assertThat(postWebhook(body, null)).hasStatus(401);
+        assertThat(postWebhook(body, signature(body, "someone-else", Instant.now()))).hasStatus(401);
+        assertThat(postWebhook(tampered, signature(body, webhookSecret, Instant.now()))).hasStatus(401);
+        assertThat(postWebhook(body, signature(body, webhookSecret, Instant.now().minus(Duration.ofMinutes(6))))).hasStatus(401);
+        assertThat(postWebhook(body, "t=abc,v1=xyz")).hasStatus(401);
+
+        assertThat(payment().status()).isEqualTo(PaymentStatus.REQUESTED);
+        assertThat(postWebhook(body, signature(body, webhookSecret, Instant.now()))).hasStatus(204);
+        assertThat(payment().status()).isEqualTo(PaymentStatus.SUCCEEDED);
+    }
+
     private void makeCheckDue() {
         jdbc.sql("update payments set next_check_at = now() where booking_id = :id").param("id", bookingId).update();
     }
@@ -239,9 +265,32 @@ class PaymentFlowTests {
     }
 
     private MvcTestResult webhook(UUID eventId, String type, UUID paymentId) {
-        return mvc.post().uri("/webhooks/payments").contentType(MediaType.APPLICATION_JSON).content("""
+        String body = webhookBody(eventId, type, paymentId);
+        return postWebhook(body, signature(body, webhookSecret, Instant.now()));
+    }
+
+    private static String webhookBody(UUID eventId, String type, UUID paymentId) {
+        return """
                 {"eventId": "%s", "type": "%s", "reference": "%s"}
-                """.formatted(eventId, type, paymentId)).exchange();
+                """.formatted(eventId, type, paymentId);
+    }
+
+    private MvcTestResult postWebhook(String body, String signature) {
+        var request = mvc.post().uri("/webhooks/payments").contentType(MediaType.APPLICATION_JSON).content(body);
+        return signature == null ? request.exchange() : request.header("Boxoffice-Signature", signature).exchange();
+    }
+
+    private static String signature(String body, String secret, Instant signedAt) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            String timestamp = Long.toString(signedAt.getEpochSecond());
+            byte[] digest = mac.doFinal((timestamp + "." + body).getBytes(StandardCharsets.UTF_8));
+            return "t=%s,v1=%s".formatted(timestamp, HexFormat.of().formatHex(digest));
+        }
+        catch (GeneralSecurityException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private void send(IntegrationEvent event) {

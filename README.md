@@ -191,7 +191,9 @@ This needs JDK 17 or later and a running Docker. Integration tests use Testconta
 - the same webhook, payment event and confirmation event delivered five times;
 - a webhook that arrives before the response to the payment request;
 - a success that arrives after expiry, when the seat already has a new owner;
-- a refund that is retried until the provider accepts it.
+- a refund that is retried until the provider accepts it;
+- webhooks with a missing, forged, tampered or expired signature, rejected without changing the payment;
+- registration and login, passwords stored as hashes, and each role allowed only its own actions.
 
 ## Design decisions and trade-offs
 
@@ -207,7 +209,9 @@ This needs JDK 17 or later and a running Docker. Integration tests use Testconta
 
 **Self-issued tokens.** `booking-service` stores accounts with BCrypt password hashes and issues JWTs signed with HMAC-SHA256, valid for one hour. `notifications-service` verifies them with the same key, without calling `booking-service` or reading its database. A shared secret is simple, but any service that can verify a token could also forge one. An identity provider with asymmetric keys avoids that.
 
-The signing key and the admin password are in `application.properties` so that the project runs with no setup. They are public, so use them only locally: elsewhere, override them with the `BOXOFFICE_SECURITY_JWTSECRET` and `BOXOFFICE_ADMIN_PASSWORD` environment variables.
+**Signed webhooks.** The webhook endpoint cannot use logins, so the provider signs each webhook with HMAC-SHA256 over a timestamp and the exact body, as Stripe does, and sends the result in the `Boxoffice-Signature` header. `payments-service` checks it before reading the body, compares in constant time, and rejects signatures older than five minutes. A rejected webhook is not lost: the provider retries it, and reconciliation finds the outcome anyway.
+
+The token signing key, the webhook secret and the admin password are in `application.properties` so that the project runs with no setup. They are public, so use them only locally: elsewhere, override them with the `BOXOFFICE_SECURITY_JWTSECRET`, `BOXOFFICE_ADMIN_PASSWORD`, `PAYMENTS_WEBHOOK_SECRET` and `PROVIDER_WEBHOOKSECRET` environment variables.
 
 **Choreography instead of an orchestrator.** Each service reacts to events. With three services and one flow this is easy to follow. With more steps, an explicit orchestrator would be clearer.
 
@@ -219,7 +223,7 @@ The signing key and the admin password are in `application.properties` so that t
 
 ## What I would do in production
 
-- **Security:** delegate login to an identity provider such as Keycloak or Auth0, with asymmetric keys and refresh tokens. Limit login attempts, verify webhook signatures, and keep secrets out of the repository.
+- **Security:** delegate login to an identity provider such as Keycloak or Auth0, with asymmetric keys and refresh tokens. Limit login attempts, authenticate calls to the provider with an API key, rotate the webhook secret, and keep secrets out of the repository.
 - **Dead-letter topics:** messages that keep failing are already set aside. They would need alerts and a way to replay them.
 - **Observability:** distributed tracing across HTTP and Kafka, and metrics on outbox lag, expired bookings, pending refunds and late payments.
 - **Outbox:** delete published rows periodically, and consider change data capture with Debezium if the polling latency matters.
