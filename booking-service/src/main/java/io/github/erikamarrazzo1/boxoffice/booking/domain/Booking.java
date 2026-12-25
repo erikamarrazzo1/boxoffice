@@ -8,16 +8,18 @@ public final class Booking {
 
     private final UUID id;
     private final UUID seatId;
+    private final UUID customerId;
     private final String customerEmail;
     private final Money price;
     private final Instant createdAt;
     private final Instant holdExpiresAt;
     private BookingStatus status;
 
-    public Booking(UUID id, UUID seatId, String customerEmail, Money price, Instant createdAt,
+    public Booking(UUID id, UUID seatId, UUID customerId, String customerEmail, Money price, Instant createdAt,
             Instant holdExpiresAt, BookingStatus status) {
         this.id = id;
         this.seatId = seatId;
+        this.customerId = customerId;
         this.customerEmail = customerEmail;
         this.price = price;
         this.createdAt = createdAt;
@@ -25,7 +27,7 @@ public final class Booking {
         this.status = status;
     }
 
-    public static Booking create(Screening screening, Seat seat, String customerEmail, Instant now,
+    public static Booking create(Screening screening, Seat seat, Customer customer, Instant now,
             Duration holdDuration) {
         if (!seat.screeningId().equals(screening.id())) {
             throw new IllegalArgumentException("Seat does not belong to the screening");
@@ -33,7 +35,7 @@ public final class Booking {
         if (screening.hasStartedAt(now)) {
             throw new ScreeningAlreadyStartedException(screening.id());
         }
-        return new Booking(UUID.randomUUID(), seat.id(), customerEmail, screening.price(), now,
+        return new Booking(UUID.randomUUID(), seat.id(), customer.id(), customer.email(), screening.price(), now,
                 now.plus(holdDuration), BookingStatus.PENDING);
     }
 
@@ -47,6 +49,10 @@ public final class Booking {
 
     public boolean expire() {
         return leavePendingFor(BookingStatus.EXPIRED);
+    }
+
+    public boolean isOwnedBy(UUID accountId) {
+        return accountId.equals(customerId);
     }
 
     public boolean isClosed() {
@@ -67,6 +73,10 @@ public final class Booking {
 
     public UUID seatId() {
         return seatId;
+    }
+
+    public UUID customerId() {
+        return customerId;
     }
 
     public String customerEmail() {

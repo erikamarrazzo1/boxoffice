@@ -22,6 +22,7 @@ class BookingEntity {
     @Id
     private UUID id;
     private UUID seatId;
+    private UUID customerId;
     private String customerEmail;
     private BigDecimal price;
     private String currency;
@@ -36,6 +37,7 @@ class BookingEntity {
     BookingEntity(Booking booking) {
         this.id = booking.id();
         this.seatId = booking.seatId();
+        this.customerId = booking.customerId();
         this.customerEmail = booking.customerEmail();
         this.price = booking.price().amount();
         this.currency = booking.price().currency().getCurrencyCode();
@@ -49,7 +51,7 @@ class BookingEntity {
     }
 
     Booking toDomain() {
-        return new Booking(id, seatId, customerEmail, new Money(price, Currency.getInstance(currency)),
+        return new Booking(id, seatId, customerId, customerEmail, new Money(price, Currency.getInstance(currency)),
                 createdAt, holdExpiresAt, status);
     }
 

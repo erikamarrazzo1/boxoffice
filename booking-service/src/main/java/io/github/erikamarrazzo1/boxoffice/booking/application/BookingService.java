@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Booking;
+import io.github.erikamarrazzo1.boxoffice.booking.domain.Customer;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Screening;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Seat;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.SeatUnavailableException;
@@ -48,9 +49,9 @@ public class BookingService {
         this.clock = clock;
     }
 
-    public Booking create(UUID seatId, String customerEmail) {
+    public Booking create(UUID seatId, Customer customer) {
         Seat seat = findSeat(seatId);
-        Booking booking = Booking.create(findScreening(seat), seat, customerEmail, clock.instant(),
+        Booking booking = Booking.create(findScreening(seat), seat, customer, clock.instant(),
                 properties.holdDuration());
 
         if (!holds.tryHold(seatId, booking.id(), properties.holdDuration())) {
@@ -89,8 +90,10 @@ public class BookingService {
         return bookings.findPendingWithHoldExpiredAt(clock.instant(), EXPIRY_BATCH_SIZE);
     }
 
-    public Booking get(UUID bookingId) {
-        return bookings.find(bookingId).orElseThrow(() -> new NotFoundException("Booking", bookingId));
+    public Booking get(UUID bookingId, Requester requester) {
+        return bookings.find(bookingId)
+                .filter(booking -> requester.admin() || booking.isOwnedBy(requester.accountId()))
+                .orElseThrow(() -> new NotFoundException("Booking", bookingId));
     }
 
     private void closeAndRelease(UUID bookingId, Predicate<Booking> close, Function<Booking, IntegrationEvent> event) {

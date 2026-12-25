@@ -5,6 +5,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import io.github.erikamarrazzo1.boxoffice.booking.application.EmailAlreadyRegisteredException;
+import io.github.erikamarrazzo1.boxoffice.booking.application.InvalidCredentialsException;
 import io.github.erikamarrazzo1.boxoffice.booking.application.NotFoundException;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.ScreeningAlreadyStartedException;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.SeatUnavailableException;
@@ -17,7 +19,12 @@ class ApiExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler({ SeatUnavailableException.class, ScreeningAlreadyStartedException.class })
+    @ExceptionHandler
+    ProblemDetail invalidCredentials(InvalidCredentialsException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler({ SeatUnavailableException.class, EmailAlreadyRegisteredException.class, ScreeningAlreadyStartedException.class })
     ProblemDetail conflict(RuntimeException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
     }

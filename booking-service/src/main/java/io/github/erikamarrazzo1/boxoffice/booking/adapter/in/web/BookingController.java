@@ -5,15 +5,13 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.UUID;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,19 +36,18 @@ class BookingController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest request) {
-        Booking booking = bookings.create(request.seatId(), request.customerEmail());
+    ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        Booking booking = bookings.create(request.seatId(), Requesters.customer(jwt));
         return ResponseEntity.created(URI.create("/api/bookings/" + booking.id())).body(BookingResponse.of(booking));
     }
 
     @GetMapping("/{id}")
-    BookingResponse get(@PathVariable UUID id) {
-        return BookingResponse.of(bookings.get(id));
+    BookingResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        return BookingResponse.of(bookings.get(id, Requesters.requester(jwt)));
     }
 
-    record CreateBookingRequest(
-            @NotNull UUID seatId,
-            @Schema(example = "ada@example.com") @NotBlank @Email @Size(max = 254) String customerEmail) {
+    record CreateBookingRequest(@NotNull UUID seatId) {
     }
 
     record BookingResponse(UUID id, UUID seatId, BookingStatus status, BigDecimal price, String currency,

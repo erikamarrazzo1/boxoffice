@@ -45,7 +45,7 @@ class BookingTests {
     @ParameterizedTest
     @EnumSource(value = BookingStatus.class, names = { "CANCELLED", "EXPIRED" })
     void aClosedBookingCannotBeConfirmed(BookingStatus status) {
-        Booking booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), "ada@example.com", PRICE, NOW,
+        Booking booking = new Booking(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "ada@example.com", PRICE, NOW,
                 NOW.plus(HOLD), status);
 
         assertThat(booking.confirm()).isFalse();
@@ -70,7 +70,7 @@ class BookingTests {
     private static Booking createFor(Instant startsAt) {
         Screening screening = new Screening(UUID.randomUUID(), "Metropolis", "Room 1", startsAt, PRICE);
         Seat seat = new Seat(UUID.randomUUID(), screening.id(), 1, 1);
-        return Booking.create(screening, seat, "ada@example.com", NOW, HOLD);
+        return Booking.create(screening, seat, new Customer(UUID.randomUUID(), "ada@example.com"), NOW, HOLD);
     }
 
 }

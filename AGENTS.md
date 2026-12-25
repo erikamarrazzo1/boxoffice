@@ -15,10 +15,12 @@ docker compose up -d --build --wait            # run everything locally
 
 ### Vocabulary
 
+- **Account**: someone who can log in, with role `ADMIN` or `CUSTOMER`. Stored in `booking-service`.
 - **Screening**: a movie shown in a room at a given time, with one price for all seats.
 - **Seat**: a place in one screening, not in the room. The same chair at two screenings is two seats.
 - **Hold**: a temporary claim on a seat while the customer pays. Lives in Redis and expires by itself.
 - **Booking**: a customer's request for one seat. *Active* means `PENDING` or `CONFIRMED`, *closed* means `CANCELLED` or `EXPIRED`.
+- **Customer**: the account that made a booking. A booking stores its id and email.
 - **Payment**: the attempt to charge one booking. There is exactly one per booking.
 - **Reconciliation**: asking the provider for an outcome that no webhook has brought.
 - **Late payment**: a payment that succeeds when its booking is already closed.
@@ -64,6 +66,19 @@ docker compose up -d --build --wait            # run everything locally
 - The seat is freed when the hold expires, even if the provider is unreachable. Reconciliation goes on afterwards.
 - A booking that is still `PENDING` just after its hold expired can be confirmed: the seat is still its own.
 
+### Access
+
+| Action | Who |
+|---|---|
+| browse screenings and seats | anyone |
+| register, log in | anyone |
+| schedule a screening | `ADMIN` |
+| book a seat | `CUSTOMER`, with the email of their account |
+| see a booking | its customer, or `ADMIN`. Others get `404`, so that ids are not confirmed. |
+| see the notifications of a booking | their recipient, or `ADMIN`. Others get an empty list. |
+
+Every endpoint not listed in `SecurityConfiguration` is denied. Add new endpoints there explicitly.
+
 ### Out of scope
 
 Cancellation by the customer, refunds of confirmed bookings, several seats in one booking, different prices per seat.
@@ -77,6 +92,7 @@ A change that breaks one of these is wrong, even if the tests pass:
 3. Events are published only through `EventPublisher`, in the same transaction as the state change. Never send to Kafka directly from a use case.
 4. Every Kafka listener and webhook can receive the same message many times, late or out of order.
 5. No remote call to the payment provider inside a database transaction.
+6. Passwords are stored only as BCrypt hashes, and neither passwords nor hashes appear in responses, logs or events.
 
 ## Structure
 

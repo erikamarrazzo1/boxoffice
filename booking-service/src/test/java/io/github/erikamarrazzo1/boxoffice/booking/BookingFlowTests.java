@@ -34,10 +34,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.github.erikamarrazzo1.boxoffice.booking.application.AccountService;
 import io.github.erikamarrazzo1.boxoffice.booking.application.BookingService;
+import io.github.erikamarrazzo1.boxoffice.booking.application.Requester;
 import io.github.erikamarrazzo1.boxoffice.booking.application.ScreeningService;
+import io.github.erikamarrazzo1.boxoffice.booking.domain.Account;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Booking;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.BookingStatus;
+import io.github.erikamarrazzo1.boxoffice.booking.domain.Customer;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Money;
 import io.github.erikamarrazzo1.boxoffice.booking.domain.Screening;
 import io.github.erikamarrazzo1.boxoffice.events.BookingCancelled;
@@ -59,6 +63,8 @@ import static org.awaitility.Awaitility.await;
 class BookingFlowTests {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
+    private static final String PASSWORD = "password-123";
+    private static final Requester ADMIN = new Requester(UUID.randomUUID(), true);
 
     @Autowired
     private MockMvcTester mvc;
@@ -66,6 +72,8 @@ class BookingFlowTests {
     private ScreeningService screenings;
     @Autowired
     private BookingService bookings;
+    @Autowired
+    private AccountService accounts;
     @Autowired
     private StringRedisTemplate redis;
     @Autowired
@@ -78,7 +86,17 @@ class BookingFlowTests {
     private BookingEventsRecorder recorder;
 
     private Screening screening;
+    private Customer ada;
+    private Customer bob;
+    private String adaToken;
     private UUID seatId;
+
+    @BeforeEach
+    void registerCustomers() {
+        ada = customer();
+        bob = customer();
+        adaToken = accounts.login(ada.email(), PASSWORD).value();
+    }
 
     @BeforeEach
     void scheduleScreening() {
@@ -141,55 +159,55 @@ class BookingFlowTests {
 
     @Test
     void repeatedPaymentEventsConfirmTheBookingOnce() {
-        Booking booking = bookings.create(seatId, "ada@example.com");
+        Booking booking = bookings.create(seatId, ada);
         PaymentSucceeded payment = new PaymentSucceeded(UUID.randomUUID(), Instant.now(), booking.id(), UUID.randomUUID());
 
         for (int i = 0; i < 5; i++) {
             send(payment);
         }
         // Same key, same partition: once this booking is confirmed, the five events above were consumed.
-        Booking marker = bookings.create(otherSeatId(), "bob@example.com");
+        Booking marker = bookings.create(otherSeatId(), bob);
         send(new PaymentSucceeded(UUID.randomUUID(), Instant.now(), marker.id(), UUID.randomUUID()), booking.id());
 
         await().atMost(TIMEOUT).until(() -> recorder.count(marker.id(), BookingConfirmed.class) == 1);
-        assertThat(bookings.get(booking.id()).status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(bookings.get(booking.id(), ADMIN).status()).isEqualTo(BookingStatus.CONFIRMED);
         // The two bookings may be on different partitions of booking-events: leave time for a duplicate to show up.
         await().during(Duration.ofSeconds(2)).atMost(TIMEOUT)
                 .until(() -> recorder.count(booking.id(), BookingConfirmed.class) == 1);
         BookingConfirmed event = recorder.first(booking.id(), BookingConfirmed.class, json);
         assertThat(event.movie()).isEqualTo("Metropolis");
-        assertThat(event.customerEmail()).isEqualTo("ada@example.com");
+        assertThat(event.customerEmail()).isEqualTo(ada.email());
     }
 
     @Test
     void aFailedPaymentCancelsTheBookingAndFreesTheSeat() {
-        Booking booking = bookings.create(seatId, "ada@example.com");
+        Booking booking = bookings.create(seatId, ada);
 
         send(new PaymentFailed(UUID.randomUUID(), Instant.now(), booking.id(), UUID.randomUUID()), booking.id());
 
         await().atMost(TIMEOUT).until(() -> recorder.count(booking.id(), BookingCancelled.class) == 1);
-        assertThat(bookings.get(booking.id()).status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(bookings.get(booking.id(), ADMIN).status()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(book(seatId)).hasStatus(201);
     }
 
     @Test
     void anUnpaidBookingExpiresAndFreesTheSeat() {
-        Booking booking = bookings.create(seatId, "ada@example.com");
-        Booking notYetExpired = bookings.create(otherSeatId(), "bob@example.com");
+        Booking booking = bookings.create(seatId, ada);
+        Booking notYetExpired = bookings.create(otherSeatId(), bob);
 
         jdbc.sql("update bookings set hold_expires_at = now() where id = :id").param("id", booking.id()).update();
 
         await().atMost(TIMEOUT).until(() -> recorder.count(booking.id(), BookingExpired.class) == 1);
-        assertThat(bookings.get(booking.id()).status()).isEqualTo(BookingStatus.EXPIRED);
-        assertThat(bookings.get(notYetExpired.id()).status()).isEqualTo(BookingStatus.PENDING);
+        assertThat(bookings.get(booking.id(), ADMIN).status()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(bookings.get(notYetExpired.id(), ADMIN).status()).isEqualTo(BookingStatus.PENDING);
         assertThat(book(seatId)).hasStatus(201);
     }
 
     @Test
     void aPaymentArrivingAfterExpiryIsRefundedOnceAndNeverConfirmsTheBooking() {
-        Booking expired = bookings.create(seatId, "ada@example.com");
+        Booking expired = bookings.create(seatId, ada);
         bookings.expire(expired.id());
-        Booking newOwner = bookings.create(seatId, "bob@example.com");
+        Booking newOwner = bookings.create(seatId, bob);
         PaymentSucceeded latePayment = new PaymentSucceeded(UUID.randomUUID(), Instant.now(), expired.id(), UUID.randomUUID());
 
         for (int i = 0; i < 5; i++) {
@@ -200,8 +218,8 @@ class BookingFlowTests {
                 .until(() -> recorder.count(expired.id(), RefundRequested.class) == 1);
         assertThat(recorder.first(expired.id(), RefundRequested.class, json).paymentId()).isEqualTo(latePayment.paymentId());
         assertThat(recorder.count(expired.id(), BookingConfirmed.class)).isZero();
-        assertThat(bookings.get(expired.id()).status()).isEqualTo(BookingStatus.EXPIRED);
-        assertThat(bookings.get(newOwner.id()).status()).isEqualTo(BookingStatus.PENDING);
+        assertThat(bookings.get(expired.id(), ADMIN).status()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(bookings.get(newOwner.id(), ADMIN).status()).isEqualTo(BookingStatus.PENDING);
         assertThat(jdbc.sql("select booking_status from late_payments where payment_id = :id")
                 .param("id", latePayment.paymentId()).query(String.class).list()).containsExactly("EXPIRED");
     }
@@ -210,12 +228,17 @@ class BookingFlowTests {
     void rejectsInvalidRequests() {
         assertThat(book(UUID.randomUUID())).hasStatus(404);
         assertThat(mvc.post().uri("/api/bookings").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"seatId\":\"%s\",\"customerEmail\":\"nope\"}".formatted(seatId))).hasStatus(400);
+                .header("Authorization", "Bearer " + adaToken).content("{}")).hasStatus(400);
     }
 
     private MvcTestResult book(UUID seat) {
         return mvc.post().uri("/api/bookings").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"seatId\":\"%s\",\"customerEmail\":\"ada@example.com\"}".formatted(seat)).exchange();
+                .header("Authorization", "Bearer " + adaToken).content("{\"seatId\":\"%s\"}".formatted(seat)).exchange();
+    }
+
+    private Customer customer() {
+        Account account = accounts.register(UUID.randomUUID() + "@example.com", PASSWORD);
+        return new Customer(account.id(), account.email());
     }
 
     private UUID bookingId(MvcTestResult response) {

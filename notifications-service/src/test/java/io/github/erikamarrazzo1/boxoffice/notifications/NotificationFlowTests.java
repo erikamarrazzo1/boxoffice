@@ -3,7 +3,10 @@ package io.github.erikamarrazzo1.boxoffice.notifications;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+
+import javax.crypto.SecretKey;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
@@ -12,7 +15,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.github.erikamarrazzo1.boxoffice.notifications.application.NotificationService;
@@ -39,6 +48,8 @@ class NotificationFlowTests {
     private JsonMapper json;
     @Autowired
     private MockMvcTester mvc;
+    @Autowired
+    private SecretKey jwtKey;
 
     @Test
     void anEventDeliveredFiveTimesSendsOneNotification() {
@@ -55,8 +66,31 @@ class NotificationFlowTests {
         assertThat(sent.recipient()).isEqualTo("ada@example.com");
         assertThat(sent.subject()).isEqualTo("Your booking for Metropolis is confirmed");
         assertThat(sent.body()).isEqualTo("Metropolis, Room 1. Row 3, seat 7. Starts on 1 January 2030 at 20:30 UTC.");
-        assertThat(mvc.get().uri("/api/notifications?bookingId={id}", event.bookingId())).hasStatusOk()
-                .bodyJson().extractingPath("$.length()").isEqualTo(1);
+    }
+
+    @Test
+    void notificationsAreVisibleOnlyToTheRecipientAndAdmins() {
+        BookingConfirmed event = new BookingConfirmed(UUID.randomUUID(), Instant.now(), UUID.randomUUID(),
+                "ada@example.com", "Metropolis", "Room 1", Instant.parse("2030-01-01T20:30:00Z"), 2, 2);
+        send("BookingConfirmed", json.writeValueAsString(event), event.bookingId());
+        await().atMost(Duration.ofSeconds(20)).until(() -> notifications.findByBooking(event.bookingId()).size() == 1);
+
+        assertThat(mvc.get().uri("/api/notifications?bookingId={id}", event.bookingId())).hasStatus(401);
+        assertThat(visibleTo(event.bookingId(), "ada@example.com", "CUSTOMER")).isEqualTo(1);
+        assertThat(visibleTo(event.bookingId(), "bob@example.com", "CUSTOMER")).isZero();
+        assertThat(visibleTo(event.bookingId(), "admin@example.com", "ADMIN")).isEqualTo(1);
+    }
+
+    private int visibleTo(UUID bookingId, String email, String role) {
+        JwtClaimsSet claims = JwtClaimsSet.builder().issuer("boxoffice").subject(UUID.randomUUID().toString())
+                .claim("email", email).claim("roles", List.of(role))
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
+        String token = NimbusJwtEncoder.withSecretKey(jwtKey).build()
+                .encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        MvcTestResult response = mvc.get().uri("/api/notifications?bookingId={id}", bookingId)
+                .header("Authorization", "Bearer " + token).exchange();
+        assertThat(response).hasStatusOk();
+        return json.readTree(response.getResponse().getContentAsByteArray()).size();
     }
 
     @Test

@@ -12,6 +12,7 @@ Event-driven cinema seat reservation with simulated payments.
 🟥 **Redis** 8 \
 🛫 **Flyway** \
 🧪 **Testcontainers** \
+🔐 **Spring Security** (JWT) \
 📖 **Swagger UI** (springdoc) \
 🐳 **Docker Compose**
 
@@ -45,7 +46,7 @@ flowchart LR
 
 | Module | Port | Responsibility |
 |---|---|---|
-| `booking-service` | 8080 | Screenings, seats and bookings. Decides who gets a seat. |
+| `booking-service` | 8080 | Accounts and login, screenings, seats and bookings. Decides who gets a seat. |
 | `payments-service` | 8081 | Requests payments and refunds, receives webhooks, reconciles missing outcomes. |
 | `notifications-service` | 8082 | Stores one message per event for the customer. Sending is simulated. |
 | `fake-payment-provider` | 8083 | Simulates an external provider, with configurable failures. |
@@ -63,38 +64,61 @@ cd boxoffice
 docker compose up -d --build --wait
 ```
 
-You can try the APIs from the browser with Swagger UI:
+The easiest way to try it is Swagger UI, in the browser:
 
-- bookings and screenings: http://localhost:8080/swagger-ui/index.html
+- bookings, screenings and login: http://localhost:8080/swagger-ui/index.html
 - notifications: http://localhost:8082/swagger-ui/index.html
 
-Or from the terminal:
+Get a token from `POST /api/auth/login`, click **Authorize** and paste it. Two kinds of users exist:
 
-**1. Create a screening** and copy its `id` from the response:
+| Role | How to get one | Can |
+|---|---|---|
+| `ADMIN` | already created: `admin@example.com`, password `admin-password` | schedule screenings, see every booking |
+| `CUSTOMER` | `POST /api/auth/register` with an email and a password of at least 8 characters | book seats, see their own bookings and notifications |
+
+Or from the terminal, copying the values from one response to the next:
+
+**1. Log in as admin** and copy `accessToken`:
 
 ```bash
-curl localhost:8080/api/screenings -H 'Content-Type: application/json' \
+curl localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "admin@example.com", "password": "admin-password"}'
+```
+
+**2. Create a screening** and copy its `id`:
+
+```bash
+curl localhost:8080/api/screenings -H 'Content-Type: application/json' -H 'Authorization: Bearer <admin-token>' \
   -d '{"movie": "Metropolis", "room": "Room 1", "startsAt": "2035-01-01T20:30:00Z", "price": 9.50, "currency": "EUR", "rows": 2, "seatsPerRow": 3}'
 ```
 
-**2. List its seats** and copy the `id` of one of them:
+**3. Register a customer and log in**, then copy `accessToken`:
+
+```bash
+curl localhost:8080/api/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "password": "ada-password"}'
+curl localhost:8080/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "ada@example.com", "password": "ada-password"}'
+```
+
+**4. List the seats** (no login needed) and copy the `id` of one of them:
 
 ```bash
 curl localhost:8080/api/screenings/<screening-id>/seats
 ```
 
-**3. Book the seat** and copy the booking `id`:
+**5. Book the seat** and copy the booking `id`:
 
 ```bash
-curl localhost:8080/api/bookings -H 'Content-Type: application/json' \
-  -d '{"seatId": "<seat-id>", "customerEmail": "ada@example.com"}'
+curl localhost:8080/api/bookings -H 'Content-Type: application/json' -H 'Authorization: Bearer <customer-token>' \
+  -d '{"seatId": "<seat-id>"}'
 ```
 
-**4. Check the booking and its notification.** After a few seconds the status goes from `PENDING` to `CONFIRMED`:
+**6. Check the booking and its notification.** After a few seconds the status goes from `PENDING` to `CONFIRMED`:
 
 ```bash
-curl localhost:8080/api/bookings/<booking-id>
-curl "localhost:8082/api/notifications?bookingId=<booking-id>"
+curl localhost:8080/api/bookings/<booking-id> -H 'Authorization: Bearer <customer-token>'
+curl "localhost:8082/api/notifications?bookingId=<booking-id>" -H 'Authorization: Bearer <customer-token>'
 ```
 
 Booking the same seat again returns `409 Conflict`.
@@ -181,6 +205,10 @@ This needs JDK 17 or later and a running Docker. Integration tests use Testconta
 
 **Refunds are a state, not a message.** A refund stays `REFUND_PENDING` in the database and is retried every 30 seconds until the provider accepts it, so it survives restarts and long outages.
 
+**Self-issued tokens.** `booking-service` stores accounts with BCrypt password hashes and issues JWTs signed with HMAC-SHA256, valid for one hour. `notifications-service` verifies them with the same key, without calling `booking-service` or reading its database. A shared secret is simple, but any service that can verify a token could also forge one. An identity provider with asymmetric keys avoids that.
+
+The signing key and the admin password are in `application.properties` so that the project runs with no setup. They are public, so use them only locally: elsewhere, override them with the `BOXOFFICE_SECURITY_JWTSECRET` and `BOXOFFICE_ADMIN_PASSWORD` environment variables.
+
 **Choreography instead of an orchestrator.** Each service reacts to events. With three services and one flow this is easy to follow. With more steps, an explicit orchestrator would be clearer.
 
 **One database per service, on one PostgreSQL server.** Each service has its own user and cannot read the others' tables. A single container keeps the local setup light.
@@ -191,7 +219,7 @@ This needs JDK 17 or later and a running Docker. Integration tests use Testconta
 
 ## What I would do in production
 
-- **Security:** authenticate customers, restrict who can schedule screenings, verify webhook signatures, and keep credentials in a secret manager.
+- **Security:** delegate login to an identity provider such as Keycloak or Auth0, with asymmetric keys and refresh tokens. Limit login attempts, verify webhook signatures, and keep secrets out of the repository.
 - **Dead-letter topics:** messages that keep failing are already set aside. They would need alerts and a way to replay them.
 - **Observability:** distributed tracing across HTTP and Kafka, and metrics on outbox lag, expired bookings, pending refunds and late payments.
 - **Outbox:** delete published rows periodically, and consider change data capture with Debezium if the polling latency matters.

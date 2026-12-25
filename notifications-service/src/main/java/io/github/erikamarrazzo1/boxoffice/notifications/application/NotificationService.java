@@ -68,6 +68,12 @@ public class NotificationService {
         return notifications.findByBooking(bookingId);
     }
 
+    public List<Notification> findByBooking(UUID bookingId, String requesterEmail, boolean admin) {
+        return findByBooking(bookingId).stream()
+                .filter(notification -> admin || notification.recipient().equalsIgnoreCase(requesterEmail))
+                .toList();
+    }
+
     private void send(Notification notification) {
         if (notifications.addIfAbsent(notification)) {
             log.info("Sent notification for booking {}: {}", notification.bookingId(), notification.subject());
